@@ -1,0 +1,24 @@
+# Synthetic network profile: LTE layers and priors for generated cell lists.
+# Carriers follow the EARFCNs most seen in the reference survey; probabilities are guesses for testing.
+mcc: "001"          # 3GPP test network: generated IDs can never be mistaken for real ones
+# The register does not name operators and one mast often carries several. Each installation gets
+# ceil(lte_antennas / antennas_per_operator) operators (at most all of them), chosen at random.
+operators: ["01", "02", "03"]
+antennas_per_operator: 3
+enb_id_start: 100000
+macro:
+  sectors: 3
+  height_agl_m: {value: 30, dist: normal, spread: 8}
+  layers:
+    - {earfcn: 6300, p: 1.0}   # band 20, 800 MHz
+    - {earfcn: 1500, p: 1.0}   # band 3, 1800 MHz
+    - {earfcn: 100,  p: 0.7}   # band 1, 2100 MHz
+    - {earfcn: 2850, p: 0.4}   # band 7, 2600 MHz
+small:
+  sectors: 1
+  height_agl_m: {value: 6, dist: normal, spread: 2}
+  layers:
+    - {earfcn: 1500, p: 1.0}
+tilt_deg: {value: 4, dist: normal, spread: 2}
+rs_power_dbm: {value: 18, dist: normal, spread: 3}
+valid_from: "2026-01-01T00:00:00Z"

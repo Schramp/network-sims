@@ -96,3 +96,14 @@ These checks are part of the report data.
 - Format and fields of operator cell lists in casework (do they include band/EARFCN, technology, height, validity dates?).
 - Whether operator cell lists exist for the survey area and period of the reference dataset (needed for calibration).
 - Matching rules between operator sites and Antenneregister antennas (distance tolerance, azimuth match).
+
+## Test data and measurement-derived cell lists (2026-12-24)
+
+Test area for development: **Ypenburg** (The Hague), RD box x 77–92 km, y 444–459 km.
+
+1. **Synthetic operator lists** (`tools/synthetic_cells`): real antenna positions from a public register snapshot (NL: Antenneregister via WFS, fetched as dated snapshots, never queried live in casework), synthetic everything else: MCC 001 test-network IDs, three synthetic operators, 3 sectors per macro site, LTE carriers from the survey's most common EARFCNs, heights/tilt/power drawn from priors. Fixed seed, so the ground truth is known. For Ypenburg: 653 LTE sites (~210–220 per synthetic operator), ~6,100 cells. The register gives no operator and no cell IDs, so these lists are for testing only.
+2. **Measurement-derived cell inventory** (calibration lane, planned): identify which physical antenna serves each real cell in the survey data. Per real cell (MCC + MNC + ECI): GPS-tagged RSRP, PCI, EARFCN, and timing advance on serving records (offline use only). Cells with one eNB ID share a site. Candidates: register installations with 4G near a rough position estimate. Score each (site, azimuth) by the likelihood of the measured RSRP under simulated path loss + antenna pattern + fitted power offset; all sectors of one eNB on one site. Output: cell list with assignment probabilities.
+   - Use one spatial fold to place cells and another to calibrate propagation (no circularity).
+   - Estimates for calibration/validation only, never a substitute for the operator list in a case.
+   - The real-ID-to-site mapping is internal data.
+   - Needs: points mode in the propagation adapters, `linkbudget`, measurement ingest.

@@ -1,0 +1,11 @@
+# Column mapping for one public antenna register (configuration, not code).
+# Netherlands: Antenneregister WFS layer ms:Antennes (no operator, no cell IDs).
+layer: antennes
+crs: EPSG:28992
+fields:
+  id: gml_id
+  lte_count: VIERG          # number of 4G antennas at the installation
+  nr_count: VIJFG           # number of 5G antennas
+  mobile_count: MOBIELE_COMMUNICATIE
+  small_cell: SMALL_CELL_INDICATOR
+small_cell_values: ["J", "Ja", "1", "true"]

@@ -1,0 +1,62 @@
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from osgeo import ogr, osr
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from generate import earfcn_to_mhz, generate, read_register  # noqa: E402
+
+HERE = Path(__file__).resolve().parents[1]
+MAPPING = yaml.safe_load((HERE / "nl-antenneregister.yaml").read_text())
+PROFILE = yaml.safe_load((HERE / "profile-nl-lte.yaml").read_text())
+
+
+@pytest.fixture
+def register(tmp_path) -> str:
+    """Tiny synthetic register: 2 macro sites with 4G, 1 small cell, 1 without 4G, 1 outside the bbox."""
+    path = str(tmp_path / "reg.gpkg")
+    ds = ogr.GetDriverByName("GPKG").CreateDataSource(path)
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(28992)
+    lyr = ds.CreateLayer("antennes", srs, ogr.wkbPoint)
+    for name, t in [("gml_id", ogr.OFTString), ("VIERG", ogr.OFTReal), ("VIJFG", ogr.OFTReal),
+                    ("MOBIELE_COMMUNICATIE", ogr.OFTReal), ("SMALL_CELL_INDICATOR", ogr.OFTString)]:
+        lyr.CreateField(ogr.FieldDefn(name, t))
+    rows = [("a", 80_000, 450_000, 6, 3, 9, "N"), ("b", 82_000, 451_000, 3, 0, 3, "N"),
+            ("c", 81_000, 449_000, 1, 0, 1, "J"), ("d", 83_000, 452_000, 0, 0, 2, "N"),
+            ("e", 120_000, 480_000, 6, 0, 6, "N")]
+    for gid, x, y, lte, nr, mob, small in rows:
+        f = ogr.Feature(lyr.GetLayerDefn())
+        f.SetField("gml_id", gid); f.SetField("VIERG", lte); f.SetField("VIJFG", nr)
+        f.SetField("MOBIELE_COMMUNICATIE", mob); f.SetField("SMALL_CELL_INDICATOR", small)
+        g = ogr.Geometry(ogr.wkbPoint); g.AddPoint_2D(x, y); f.SetGeometry(g)
+        lyr.CreateFeature(f)
+    ds = None
+    return path
+
+
+def test_earfcn_table():
+    assert earfcn_to_mhz(1500) == 1835.0 and earfcn_to_mhz(6300) == 806.0 and earfcn_to_mhz(100) == 2120.0
+    with pytest.raises(ValueError):
+        earfcn_to_mhz(5000)
+
+
+def test_generate_from_register(register):
+    rows = read_register(register, MAPPING, (77_000, 444_000, 92_000, 459_000))
+    assert [r["id"] for r in rows] == ["a", "c", "b", "d"]  # e outside bbox; sorted by position
+    sites, cells = generate(rows, PROFILE, MAPPING["crs"], seed=1)
+    # a: 6 LTE antennas -> 2 operators; b: 3 -> 1; c: small cell -> 1; d: no 4G -> none
+    assert len(sites) == 4
+    assert {s.position for s in sites[:2]} == {sites[0].position}  # a's two operators share the mast
+    ecis = [c.id.eci for c in cells]
+    assert len(ecis) == len(set(ecis)) and all(c.id.mcc == "001" for c in cells)
+    small = [c for c in cells if c.site_id == sites[2].id]
+    assert len(small) == 1 and small[0].height_agl_m.value < 15
+    macro = sorted(c.azimuth_deg.value for c in cells if c.site_id == sites[0].id and c.arfcn == 1500)
+    assert len(macro) == 3 and abs((macro[1] - macro[0]) - 120) < 0.2
+    # same seed -> identical list; other seed -> different
+    again = generate(rows, PROFILE, MAPPING["crs"], seed=1)[1]
+    assert [c.model_dump() for c in again] == [c.model_dump() for c in cells]
+    assert [c.model_dump() for c in generate(rows, PROFILE, MAPPING["crs"], seed=2)[1]] != [c.model_dump() for c in cells]
