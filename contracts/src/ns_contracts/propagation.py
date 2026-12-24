@@ -57,7 +57,8 @@ Target = Annotated[GridTarget | PointsTarget, Field(discriminator="mode")]
 
 
 class GeodataInputs(Contract):
-    terrain: TerrainViewRef
+    terrain: TerrainViewRef  # bare earth (DTM): ground level for antenna and receiver heights
+    surface: TerrainViewRef | None = None  # surface incl. buildings/vegetation (DSM), for profile obstacles
     clutter: TerrainViewRef | None = None
     buildings: TerrainViewRef | None = None
     env_class: TerrainViewRef | None = None

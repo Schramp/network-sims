@@ -12,11 +12,14 @@ from orchestrator.areas import AreaRequest, plan_area
 DTM = TerrainDataset(id="test-dtm-5m", layer=Layer.dtm, crs="EPSG:28992", crs_kind="projected",
                      vertical_datum="EPSG:5709", resolution=5, unit="m",
                      coverage=BBox(lon_min=3.2, lat_min=50.7, lon_max=7.3, lat_max=53.6), licence="CC0")
+DSM = DTM.model_copy(update={"id": "test-dsm-5m", "layer": Layer.dsm})
+_TARGET = TargetGrid(crs="EPSG:4326", resolution=0.00005, unit="deg")
 INFO = ComponentInfo(
-    role="propagation", implementation="fake-sim", version="1.0", contract_version="0.2.0",
+    role="propagation", implementation="fake-sim", version="1.0", contract_version="0.3.0",
     job_types=["propagation.v1"],
-    terrain_inputs=[TerrainInput(role="terrain", layer=Layer.dtm, format="npy",
-                                 target=TargetGrid(crs="EPSG:4326", resolution=0.00005, unit="deg"))],
+    terrain_inputs=[TerrainInput(role="terrain", layer=Layer.dtm, format="npy", target=_TARGET),
+                    TerrainInput(role="surface", layer=Layer.dsm, format="npy", target=_TARGET,
+                                 only_for_options={"model": ["P1812"]})],
 )
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -38,8 +41,7 @@ def area(**kw) -> AreaRequest:
 
 
 def select(layer, pos):
-    assert layer == "dtm"
-    return DTM, "EPSG:28992"
+    return {"dtm": DTM, "dsm": DSM}[layer], "EPSG:28992"
 
 
 def test_sectors_merged_per_source():
@@ -87,6 +89,16 @@ def test_jobs_independent_of_area():
     r = plan_area(renamed, INFO, select, {"gdal": "3.10.3"})
     assert sorted(j.request.model_dump_json() for j in r.jobs) == sorted(j.request.model_dump_json() for j in small.jobs)
     assert {j.source["site_id"] for j in r.jobs} == {"mast-A"}
+
+
+def test_surface_only_when_model_needs_it():
+    plain = plan_area(area(), INFO, select, {"gdal": "3.10.3"})
+    assert all("surface" not in j.request.inputs["geodata"] for j in plain.jobs)
+    p1812 = plan_area(area(options={"model": "P1812"}), INFO, select, {"gdal": "3.10.3"})
+    for j in p1812.jobs:
+        g = j.request.inputs["geodata"]
+        assert g["surface"]["recipe"]["dataset"] == "test-dsm-5m"
+        assert g["surface"]["recipe"]["extent"] == g["terrain"]["recipe"]["extent"]
 
 
 class FakeGeo:

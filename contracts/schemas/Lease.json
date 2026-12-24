@@ -38,7 +38,7 @@
       "type": "string"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/Lease.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.3.0/Lease.json",
   "properties": {
     "attempt": {
       "exclusiveMinimum": 0,

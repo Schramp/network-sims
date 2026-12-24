@@ -152,3 +152,40 @@ def test_points_mode_matches_grid(tmp_path):
     for k in ("p0", "p1", "p2", "p3"):
         assert got[k] == pytest.approx(float(expect[k]), abs=3.0), k
     assert got["p0"] > got["p1"] + 6.0  # behind the ridge
+
+
+def surface_view(tmp_path, wall_m: float):
+    """DSM-layer view: flat, optional 'building wall' 2 km east of the site (only in the surface)."""
+    d = tmp_path / "dsm"
+    d.mkdir()
+    _, resolved = view(d, ridge_m=wall_m)
+    (v,) = resolved["views"].values()
+    dsm = DATASET.model_copy(update={"id": "synthetic-dsm", "layer": Layer.dsm})
+    recipe = TerrainInput(role="surface", layer=Layer.dsm, format=ViewFormat.npy,
+                          target=TargetGrid(crs="EPSG:4326", resolution=0.00005, unit="deg")).recipe_for(
+        dsm, Extent.around(CRS, SITE_X, SITE_Y, 6_000))
+    sref = TerrainViewRef.for_recipe(recipe)
+    return sref, {sref.view_id: v}
+
+
+@pytest.mark.parametrize("wall", [0.0, 30.0])
+def test_p1812_surface_shadows_but_flat_surface_is_near_free_space(tmp_path, wall):
+    dtm_ref, resolved = view(tmp_path, ridge_m=0)
+    sref, sviews = surface_view(tmp_path, wall)
+    inp = inputs(dtm_ref)
+    inp = inp.model_copy(update={"geodata": GeodataInputs(terrain=dtm_ref, surface=sref)})
+    resolved = {"views": {**resolved["views"], **sviews}}
+    r = run(inp.model_dump(mode="json"), resolved, {"model": "ITU_R_P_1812", "terrain_sampling_m": 10},
+            str(tmp_path / f"out{int(wall)}"))
+    ds, z = read(r["path"])
+    gt = ds.GetGeoTransform()
+    def at(dx):
+        col = int((SITE_X + dx - gt[0]) / gt[1])
+        row = int((gt[3] - SITE_Y) / -gt[5])
+        return float(z[row, col])
+    east, west = at(3_000), at(-3_000)
+    fspl = 20 * math.log10(3.0) + 20 * math.log10(1800) + 32.45
+    if wall == 0:
+        assert abs(west - fspl) < 10 and abs(east - west) < 1.0
+    else:
+        assert east > west + 6.0  # receiver behind the wall is shadowed

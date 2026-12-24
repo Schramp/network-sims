@@ -75,10 +75,29 @@
         "layer": {
           "$ref": "#/$defs/Layer"
         },
+        "only_for_options": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Only For Options"
+        },
         "role": {
           "default": "terrain",
           "enum": [
             "terrain",
+            "surface",
             "clutter",
             "buildings",
             "env_class"
@@ -117,7 +136,7 @@
       "type": "string"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/ComponentInfo.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.3.0/ComponentInfo.json",
   "description": "GET /info of every component.",
   "properties": {
     "capabilities": {

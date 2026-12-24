@@ -166,10 +166,18 @@ class TerrainViewRef(Contract):
 class TerrainInput(Contract):
     """What an adapter declares in /info: the view shape it reads."""
 
-    role: Literal["terrain", "clutter", "buildings", "env_class"] = "terrain"
+    role: Literal["terrain", "surface", "clutter", "buildings", "env_class"] = "terrain"
     layer: Layer
     format: ViewFormat
     target: TargetGrid | None = None
+    # Needed only when the job options match, e.g. {"model": ["ITU_R_P_1812"]}; None = always.
+    # Keeps jobs that do not use an input free of it (no fetch, no effect on the job id).
+    only_for_options: dict[str, list[str]] | None = None
+
+    def needed_for(self, options: dict) -> bool:
+        if not self.only_for_options:
+            return True
+        return all(options.get(k) in allowed for k, allowed in self.only_for_options.items())
 
     def recipe_for(
         self,

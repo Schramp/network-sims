@@ -314,6 +314,17 @@
           ],
           "default": null
         },
+        "surface": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TerrainViewRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "terrain": {
           "$ref": "#/$defs/TerrainViewRef"
         }
@@ -783,7 +794,7 @@
       "type": "object"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/PropagationInputs.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.3.0/PropagationInputs.json",
   "properties": {
     "geodata": {
       "$ref": "#/$defs/GeodataInputs"

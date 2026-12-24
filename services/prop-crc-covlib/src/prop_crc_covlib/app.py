@@ -41,10 +41,15 @@ from ns_contracts.artefacts import ArtefactKind
 from ns_contracts.propagation import JOB_TYPE
 
 from . import CRC_COVLIB_COMMIT, __version__
-from .compute import MODELS, run
+from .compute import MODELS, SURFACE_MODELS, run
 
 IMPLEMENTATION = "crc-covlib"
 VERSION = f"{__version__}+crc-covlib.{CRC_COVLIB_COMMIT[:8]}"
+SURFACE = TerrainInput(
+    role="surface", layer=Layer.dsm, format=ViewFormat.npy,
+    target=TargetGrid(crs="EPSG:4326", resolution=0.00005, unit="deg"),
+    only_for_options={"model": list(SURFACE_MODELS)},
+)
 TERRAIN = TerrainInput(
     layer=Layer.dtm, format=ViewFormat.npy,
     target=TargetGrid(crs="EPSG:4326", resolution=0.00005, unit="deg"),
@@ -54,6 +59,8 @@ OPTIONS_SCHEMA = {
     "properties": {
         "model": {"enum": list(MODELS), "default": "LONGLEY_RICE"},
         "terrain_sampling_m": {"type": "number", "exclusiveMinimum": 0},
+        "time_percent": {"type": "number", "minimum": 1, "maximum": 50, "default": 50},
+        "location_percent": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 100, "default": 50},
     },
     "additionalProperties": False,
 }
@@ -62,8 +69,8 @@ OPTIONS_SCHEMA = {
 def info() -> ComponentInfo:
     return ComponentInfo(
         role="propagation", implementation=IMPLEMENTATION, version=VERSION, contract_version=CONTRACT_VERSION,
-        job_types=[JOB_TYPE], options_schema=OPTIONS_SCHEMA, terrain_inputs=[TERRAIN],
-        capabilities={"quantity": "path_loss_db", "modes": ["grid", "points"], "terrain": True, "clutter": False},
+        job_types=[JOB_TYPE], options_schema=OPTIONS_SCHEMA, terrain_inputs=[TERRAIN, SURFACE],
+        capabilities={"quantity": "path_loss_db", "modes": ["grid", "points"], "terrain": True, "surface": list(SURFACE_MODELS), "clutter": False},
         needs_pattern=False, cpu_per_job=1.0, memory_mb_per_job=1500,
     )
 
@@ -101,6 +108,9 @@ def create_app() -> FastAPI:
         views = resolved.get("views", {})
         if request.options.get("model", "LONGLEY_RICE") != "FREE_SPACE" and parsed.geodata.terrain.view_id not in views:
             raise HTTPException(422, "terrain view not resolved to a local path (runner adds inputs._resolved)")
+        if request.options.get("model") in SURFACE_MODELS and (
+                parsed.geodata.surface is None or parsed.geodata.surface.view_id not in views):
+            raise HTTPException(422, f"model {request.options['model']} needs a resolved surface (DSM) view")
         if isinstance(parsed.target, PointsTarget) and parsed.target.points.id not in resolved.get("artefacts", {}):
             raise HTTPException(422, "points table not resolved to a local path (runner adds inputs._resolved)")
         jid = job_id(clean, IMPLEMENTATION, VERSION)

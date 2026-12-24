@@ -1,5 +1,5 @@
 {
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/GridSpec.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.3.0/GridSpec.json",
   "description": "North-up raster grid in a projected metric CRS. ``x_min``/``y_max`` are pixel edges.\n\nThe origin must lie on the lattice of its CRS (a multiple of the pixel size),\nso two grids in the same CRS with the same pixel size align pixel for pixel.",
   "properties": {
     "crs": {

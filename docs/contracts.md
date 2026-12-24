@@ -83,7 +83,7 @@ inputs:
   receiver:    { height_agl_m: 1.5 }
   target:      { grid: GridSpec, window: Window }            // grid mode
              | { points: ArtefactRef }                        // points mode (calibration): CSV id,lon,lat (WGS84)
-  geodata:     { terrain: TerrainViewRef, clutter?: ..., buildings?: SceneRef }
+  geodata:     { terrain: TerrainViewRef, surface?: TerrainViewRef, clutter?: ..., buildings?: SceneRef }
   max_range_m: 15000
 result:
   raster (or table in points mode) with bands path_loss_db | rx_power_dbm [, sigma_db], on exactly the requested window
@@ -211,7 +211,8 @@ Converting AHN per job is slow and wasteful, while copying a national dataset to
 The recipe chooses the layer, and the choice is a model option recorded in provenance:
 
 - **DTM** (bare earth) for models that add clutter loss themselves or through the statistics profile (ITM, Hata, crc-covlib with clutter).
-- **DSM** (with buildings and trees) as an alternative terrain for ITM-type models; known to over-predict obstruction for receivers at street level, so it is an ensemble member to calibrate, not a default.
+- **DTM + DSM as a pair** (`terrain` + `surface` roles) for models that separate ground from obstacles, e.g. ITU-R P.1812 in crc-covlib: the DSM forms the path profile (buildings and trees shadow), the DTM gives ground level at both ends so the receiver stays at street level. An adapter declares the surface input with `only_for_options` (e.g. only for `model: ITU_R_P_1812`), so jobs of other models do not carry or fetch it.
+- **DSM alone** as an alternative terrain for ITM-type models; known to over-predict obstruction for receivers at street level (the receiver ends up on rooftops), so it is an ensemble member to calibrate, not a default.
 - **Buildings** (3D BAG) as a scene for ray tracers, built per extent like any other view (`format: mitsuba`).
 
 ### Data protection

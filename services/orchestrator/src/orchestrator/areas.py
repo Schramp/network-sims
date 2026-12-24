@@ -102,11 +102,12 @@ def plan_area(
 
     ``select(layer, position)`` returns (dataset, analysis CRS) from the geodata service.
     """
-    if not info.terrain_inputs:
+    needed = [t for t in info.terrain_inputs if t.needed_for(req.options)]
+    terrain = next((t for t in needed if t.role == "terrain"), None)
+    if terrain is None:
         raise ValueError(f"{info.implementation} declares no terrain input")
     if info.needs_pattern:
         raise NotImplementedError("adapters that need the antenna pattern (one job per cell) not supported yet")
-    terrain = info.terrain_inputs[0]
     sites = {s.id: s for s in req.sites}
     missing = {c.site_id for c in req.cells} - set(sites)
     if missing:
@@ -114,7 +115,9 @@ def plan_area(
 
     lon = sum(s.position.lon for s in sites.values()) / len(sites)
     lat = sum(s.position.lat for s in sites.values()) / len(sites)
-    dataset, crs = select(terrain.layer.value, Position(lon=lon, lat=lat))
+    centre = Position(lon=lon, lat=lat)
+    dataset, crs = select(terrain.layer.value, centre)  # the terrain dataset fixes the analysis CRS
+    datasets = {t.role: (dataset if t is terrain else select(t.layer.value, centre)[0]) for t in needed}
     to_crs = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
     xy = {sid: to_crs.transform(s.position.lon, s.position.lat) for sid, s in sites.items()}
 
@@ -135,7 +138,9 @@ def plan_area(
     jobs = []
     for (site_id, height, freq), cells in sorted(groups.items()):
         x, y = xy[site_id]
-        recipe = terrain.recipe_for(dataset, Extent.around(crs, x, y, r), tool_versions=tool_versions)
+        extent = Extent.around(crs, x, y, r)
+        views = {t.role: TerrainViewRef.for_recipe(t.recipe_for(datasets[t.role], extent, tool_versions=tool_versions))
+                 for t in needed}
         job_grid = source_grid(crs, x, y, r, req.pixel_size_m)
         inputs = PropagationInputs(
             source=RadioSource(site_id=source_key(sites[site_id].position), position=sites[site_id].position,
@@ -144,7 +149,7 @@ def plan_area(
             receiver=Receiver(height_agl_m=req.receiver_height_m),
             target=GridTarget(grid=job_grid, window=Window(col_off=0, row_off=0, width=job_grid.width,
                                                            height=job_grid.height)),
-            geodata=GeodataInputs(terrain=TerrainViewRef.for_recipe(recipe)),
+            geodata=GeodataInputs(**views),
             max_range_m=r,
         )
         jobs.append(PlannedJob(

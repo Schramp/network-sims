@@ -22,7 +22,8 @@ from ns_contracts import GridTarget, PointsTarget, PropagationInputs
 gdal.UseExceptions()
 
 NODATA = -9999.0
-MODELS = ("FREE_SPACE", "EXTENDED_HATA", "LONGLEY_RICE", "CRC_MLPL")
+MODELS = ("FREE_SPACE", "EXTENDED_HATA", "LONGLEY_RICE", "CRC_MLPL", "ITU_R_P_1812")
+SURFACE_MODELS = ("ITU_R_P_1812",)  # models that read the surface (DSM) view for profile obstacles
 MAX_AREA_POINTS = 25_000_000  # guard against accidental huge jobs
 
 
@@ -51,17 +52,23 @@ def _to_wgs84_envelope(crs: str, b: tuple[float, float, float, float], n: int = 
     return min(p[0] for p in ll), min(p[1] for p in ll), max(p[0] for p in ll), max(p[1] for p in ll)
 
 
-def load_terrain(sim, path: str, meta: dict) -> None:
-    """Pass a WGS84 npy terrain view to crc-covlib (rows south → north, corners at pixel centres)."""
+def load_terrain(sim, path: str, meta: dict, surface: bool = False) -> None:
+    """Pass a WGS84 npy view to crc-covlib as terrain (DTM) or surface (DSM) elevation data
+    (rows south → north, corners at pixel centres)."""
     from crc_covlib import simulation as covlib
 
     g = meta["grid"]
     if g["crs"] != "EPSG:4326":
-        raise ValueError("crc-covlib adapter needs a terrain view in EPSG:4326")
+        raise ValueError("crc-covlib adapter needs elevation views in EPSG:4326")
     gt, w, h = g["geotransform"], g["width"], g["height"]
     z = np.ascontiguousarray(np.flipud(np.load(path).astype(np.float32)))
     lon0, lat1 = gt[0] + gt[1] / 2, gt[3] + gt[5] / 2
     lon1, lat0 = gt[0] + gt[1] * (w - 0.5), gt[3] + gt[5] * (h - 0.5)
+    if surface:
+        if not sim.AddCustomSurfaceElevData(lat0, lon0, lat1, lon1, w, h, z, True, float(g["nodata"])):
+            raise RuntimeError("AddCustomSurfaceElevData failed")
+        sim.SetPrimarySurfaceElevDataSource(covlib.SurfaceElevDataSource.SURF_ELEV_CUSTOM)
+        return
     if not sim.AddCustomTerrainElevData(lat0, lon0, lat1, lon1, w, h, z, True, float(g["nodata"])):
         raise RuntimeError("AddCustomTerrainElevData failed")
     sim.SetPrimaryTerrainElevDataSource(covlib.TerrainElevDataSource.TERR_ELEV_CUSTOM)
@@ -85,6 +92,17 @@ def _simulation(inputs: PropagationInputs, views: dict, options: dict, pixel_m: 
         v = views[inputs.geodata.terrain.view_id]
         load_terrain(sim, v["path"], v["meta"])
         sim.SetTerrainElevDataSamplingResolution(float(options.get("terrain_sampling_m", max(pixel_m, 5.0))))
+    if model in SURFACE_MODELS:
+        # Terrain (DTM) gives ground level at both ends; the surface (DSM) adds buildings and trees to the
+        # path profile, so obstacles shadow while the receiver stays at street level.
+        ref = inputs.geodata.surface
+        if ref is None or ref.view_id not in views:
+            raise ValueError(f"{model} needs a surface (DSM) view")
+        v = views[ref.view_id]
+        load_terrain(sim, v["path"], v["meta"], surface=True)
+        sim.SetITURP1812SurfaceProfileMethod(covlib.P1812SurfaceProfileMethod.P1812_USE_SURFACE_ELEV_DATA)
+        sim.SetITURP1812TimePercentage(float(options.get("time_percent", 50.0)))
+        sim.SetITURP1812LocationPercentage(float(options.get("location_percent", 50.0)))
     sim.SetResultType(covlib.ResultType.PATH_LOSS_DB)
     return sim, model
 
