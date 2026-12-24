@@ -47,6 +47,29 @@ The survey data gives, per ECI, RSRP at many GPS points. With a propagation mode
 
 Requirement: for the survey area and dates we need the **operator cell list (ID, X, Y, azimuth)**. Without it, sites can be estimated from the survey itself (cluster ECIs by eNB ID, locate by RSRP/TA) plus the Antenneregister, at the cost of extra uncertainty in the calibration.
 
+## Analyst review: export, edit, re-import
+
+Estimated attributes are guesses; the forensic analyst often knows better (site visit, photos, operator answers to follow-up questions). The analyst can correct them in two equivalent ways:
+
+1. **Export → edit → re-import**: export the enriched cell list for a case (CSV / XLSX, also GeoJSON for GIS), fill gaps or correct values in a spreadsheet, re-import.
+2. **Edit in the GUI**: table view plus map view (site, sector wedge with azimuth, beamwidth, tilt aim point d_aim) with editable fields.
+
+Both go through the same import job, so the rules below apply to both.
+
+**Export format** (one row per cell): identity columns, then per attribute three columns: `value`, `spread` (σ or min–max; empty = treat as exact), `source` (`operator` / `antenneregister` / `derived` / `prior` / `analyst`). Plus an empty `note` column for the analyst's justification.
+
+**Precedence of sources** per attribute: `analyst` > `operator` > `antenneregister` > `derived` > `prior`. An analyst value can be exact (spread empty) or a distribution (e.g. "tilt 4–8°").
+
+**Import rules**:
+
+- Cells are matched on cell ID. Unknown IDs are rejected unless explicitly added as new cells (with `source = analyst` and a note).
+- Only changed values become analyst overrides. Unchanged values keep their original source, so a round-trip without edits changes nothing.
+- A diff preview (old → new per attribute, per cell) must be confirmed before the overrides are stored.
+- Overrides are stored as a separate, versioned layer on top of the registry version: original data is never overwritten. Each override records who, when, old value, new value, note.
+- Changing derived inputs (e.g. a site's position) re-runs dependent derivations (nearest-neighbour distance → tilt) unless those are overridden too.
+
+**Effect on results**: a case result references the registry version **and** the override layer version. The report lists every overridden attribute that affects cells in the competitor set, and the LR engine can show the LR with and without overrides (sensitivity).
+
 ## Completeness checks (LR precondition)
 
 The LR engine needs the **complete** competitor set at date t (see `lr-engine.md`). The registry reports, per case area and date:
@@ -64,6 +87,9 @@ These checks are part of the report data.
 - `POST /jobs` type `enrich`: registry version + Antenneregister + geodata + statistics profile → cells with estimated attributes as distributions (mean + spread or samples).
 - `GET /cells?bbox&date&operator&technology`: cells valid at date, with estimates and provenance per attribute (operator / register / derived / prior).
 - `GET /completeness?bbox&date&operator`: completeness report.
+- `GET /cells/export?case&format=csv|xlsx|geojson`: enriched cells with value / spread / source per attribute.
+- `POST /jobs` type `overrides`: edited export or GUI edits → diff preview; `POST /overrides/{id}/confirm` → new override-layer version.
+- `GET /overrides?case`: override history (audit).
 
 ## Open questions
 

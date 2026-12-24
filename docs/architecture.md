@@ -39,6 +39,7 @@ One Bayesian model ties both together. The simulated RSRP field per cell is a Ga
 | 2026-12-24 | **Scope now: single CDR points** (one record: time + cell ID → LR for location hypotheses). Multiple-record dependence and wiretap sequences are deferred; their designs stay as notes. |
 | 2026-12-24 | A CDR is the outcome of a user action: one cell out of all operator cells active at t (the CDR exists, so there was coverage). Likelihood is categorical: the signals of the cells *not* used count as much as that of the used cell, not a coverage footprint. Design in `docs/components/lr-engine.md`. |
 | 2026-12-24 | Cell registry: operator gives cell ID, X, Y, azimuth. Height, power, band from Antenneregister match or priors; generic 3GPP pattern (120° sector); down-tilt by geometric rule (beam hits ground at f × distance to nearest neighbouring site, f calibrated). Design in `docs/components/cell-registry.md`. |
+| 2026-12-24 | Analyst can export inferred cell settings, correct them (spreadsheet or GUI) and re-import; corrections are a versioned, audited override layer with highest precedence; report lists overrides and LR with/without them. |
 | 2026-12-24 | Deployment: **docker-compose** for now. Keep components stateless and configured via environment so a later move to Kubernetes stays possible. |
 
 ## Principles
@@ -147,7 +148,7 @@ flowchart LR
 | 12 | Object store: rasters (Float32 COG), tables (Parquet), models, profiles | MinIO (S3 API) or volume |
 | 13 | Raster / tile server | static file server or TiTiler |
 | 14 | Case & audit store: cases, hypotheses, evidence, results, profile refs, audit log | PostgreSQL + PostGIS |
-| 15 | Web UI: coverage, serving probabilities, LR / LR map, hypotheses, implementation comparison, report export | OpenLayers |
+| 15 | Web UI: cell editor (table + map, export / re-import of inferred settings), coverage, serving probabilities, LR / LR map, hypotheses, implementation comparison, report export | OpenLayers |
 
 ## What the measurements calibrate (examples)
 
