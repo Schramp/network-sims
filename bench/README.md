@@ -41,3 +41,21 @@ Findings:
 - Results agree between access modes (sample point 126.4–126.6 dB).
 - With in-memory 5 m AHN, a 25 m output grid costs about what the 30 m Copernicus run did (~1,000 vs ~1,400 grids/h). Time scales with the number of output points: 10 m grid ≈ 6×, 5 m grid ≈ 25× the 25 m grid.
 - Suggested default: 5 m AHN terrain, 25 m output grid for area work; 10 m grid where detail matters (urban case areas).
+
+## Signal-Server (W3AXL fork) with AHN 5 m, Ypenburg (2026-12-24)
+
+`signalserver_bench.sh`: build fork (GPL-2.0), convert AHN 5 m to WGS84 ESRI ASCII grid (square cells 0.000045° ≈ 5 m N–S / 3.1 m E–W; 5108 × 3149), run in LIDAR mode (binary must be named `signalserverLIDAR`). Site Ypenburg, 30 m, 1800 MHz, radius 5 km, multi-threaded, native resolution (output 3244 × 1997 px).
+
+| Model (`-pm`) | Result | Time |
+|---|---|---|
+| 7 Free space | OK | 2.9 s |
+| 6 COST-Hata | OK | 3.4 s |
+| 9 Ericsson | OK | 4.0 s |
+| 1 ITM (Longley-Rice) | **segfault** | — |
+| 8 ITWOM | **segfault** | — |
+
+Findings:
+
+- ITM / ITWOM crash with fine terrain: backtrace `d1thx` ← `qlrpfl` ← `point_to_point_ITM`. Happens single-threaded, at 2 km radius, and with `-resample` 2, 4, 8 (16 rejected). Likely a fixed-size buffer in the ITM terrain-roughness code overflowing with many profile points. Would need a patch in our container (GPL, isolated) before Signal-Server is usable for ITM at AHN resolution; crc-covlib's ITM works at 5 m.
+- Non-ITM models are very fast (~3 s for a 5 km radius at ~3–5 m pixels) because Signal-Server computes along radials (SPLAT! style) instead of one terrain profile per output pixel like crc-covlib. Faster, but not the same sampling; to compare on accuracy in the validation lane.
+- Output is colour images only (PPM/PNG/KML); an adapter needs a patch to write numeric path loss / RSRP.
