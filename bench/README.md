@@ -51,11 +51,12 @@ Findings:
 | 7 Free space | OK | 2.9 s |
 | 6 COST-Hata | OK | 3.4 s |
 | 9 Ericsson | OK | 4.0 s |
-| 1 ITM (Longley-Rice) | **segfault** | — |
-| 8 ITWOM | **segfault** | — |
+| 1 ITM (Longley-Rice) | segfault → **OK after fix** | 22.0 s |
+| 8 ITWOM | segfault → **OK after fix** | 39.5 s |
+| 1 ITM, `-resample 5` (~16–25 m) | OK after fix | 0.9 s (648 × 398) |
 
 Findings:
 
-- ITM / ITWOM crash with fine terrain: backtrace `d1thx` ← `qlrpfl` ← `point_to_point_ITM`. Happens single-threaded, at 2 km radius, and with `-resample` 2, 4, 8 (16 rejected). Likely a fixed-size buffer in the ITM terrain-roughness code overflowing with many profile points. Would need a patch in our container (GPL, isolated) before Signal-Server is usable for ITM at AHN resolution; crc-covlib's ITM works at 5 m.
+- ITM / ITWOM crashed in every Release build, not because of the terrain: `d1thx()` / `d1thx2()` in `src/models/itwom3.0.cc` allocated their buffer inside `assert()`, which `NDEBUG` compiles out (uninitialised pointer). A Debug build worked. Fix (2 lines) proposed upstream as W3AXL/Signal-Server#5; in the Schramp fork as #8 (after upstream sync #7).
 - Non-ITM models are very fast (~3 s for a 5 km radius at ~3–5 m pixels) because Signal-Server computes along radials (SPLAT! style) instead of one terrain profile per output pixel like crc-covlib. Faster, but not the same sampling; to compare on accuracy in the validation lane.
 - Output is colour images only (PPM/PNG/KML); an adapter needs a patch to write numeric path loss / RSRP.
