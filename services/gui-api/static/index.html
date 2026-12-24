@@ -98,7 +98,7 @@ map.addControl(new maplibregl.NavigationControl(), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }));
 
 function tileUrl() {
-  const q = new URLSearchParams({ db: S.db });
+  const q = new URLSearchParams({ db: S.db, v: AREA.style_version || '' });
   if (S.layer === 'cell') { if (!S.cell) return null; q.set('cell', S.cell); } else q.set('mnc', S.mnc);
   if (S.ov) q.set('ov', S.ov);
   return `/api/areas/${encodeURIComponent(S.area)}/tiles/${S.layer}/{z}/{x}/{y}.png?${q}`;
@@ -131,11 +131,15 @@ function legend() {
   } else { $('legend').style.background = 'none'; $('legend-labels').innerHTML = ''; }
 }
 
+// Cells of one site often share an azimuth on several bands: line length per band keeps them apart
+// (lowest frequency longest) and the selected cell is drawn last, on top.
+function sectorLength(mhz) { return mhz < 1000 ? 230 : mhz < 2000 ? 170 : mhz < 2400 ? 125 : 85; }
 function sectorFeatures() {
   const f = [];
-  for (const c of CELLS) {
-    if (c.mnc !== S.mnc && c.key !== S.cell) continue;
-    const a = c.azimuth_deg * Math.PI / 180, d = 150;
+  const cells = CELLS.filter(c => c.mnc === S.mnc || c.key === S.cell)
+    .sort((a, b) => (a.key === S.cell) - (b.key === S.cell) || a.frequency_mhz - b.frequency_mhz);
+  for (const c of cells) {
+    const a = c.azimuth_deg * Math.PI / 180, d = sectorLength(c.frequency_mhz);
     const tip = [c.lon + d * Math.sin(a) / (111320 * Math.cos(c.lat * Math.PI / 180)), c.lat + d * Math.cos(a) / 111320];
     f.push({ type: 'Feature', properties: { key: c.key, colour: c.colour, sel: c.key === S.cell ? 1 : 0 },
              geometry: { type: 'LineString', coordinates: [[c.lon, c.lat], tip] } });
@@ -147,7 +151,11 @@ function refreshSectors() {
   if (map.getSource('sectors')) { map.getSource('sectors').setData(data); return; }
   map.addSource('sectors', { type: 'geojson', data });
   map.addLayer({ id: 'sectors', type: 'line', source: 'sectors',
-    paint: { 'line-color': ['get', 'colour'], 'line-width': ['case', ['==', ['get', 'sel'], 1], 6, 2.5] } });
+    layout: { 'line-cap': 'round' },
+    paint: { 'line-color': ['get', 'colour'], 'line-width': ['case', ['==', ['get', 'sel'], 1], 7, 3],
+             'line-opacity': 1 } });
+  map.addLayer({ id: 'sector-sel', type: 'line', source: 'sectors', filter: ['==', ['get', 'sel'], 1],
+    paint: { 'line-color': '#000', 'line-width': 1.5, 'line-gap-width': 7 } });
   map.on('click', 'sectors', e => { selectCell(e.features[0].properties.key); e.preventDefault(); });
 }
 
@@ -236,7 +244,13 @@ map.on('click', async e => {
   for (const tr of $('point').querySelectorAll('tbody tr')) tr.onclick = () => selectCell(tr.dataset.key, true);
 });
 
-$('area').onchange = () => { S.area = $('area').value; S.cell = null; S.ov = null; S.edits = {}; loadArea(true); };
+$('area').onchange = () => {
+  S.area = $('area').value; S.cell = null; S.ov = null; S.edits = {};
+  $('point').textContent = 'Click the map: all cells of the operator at that spot, strongest first.';
+  $('cell').textContent = 'Select a cell in the list, on the map or in the point table.';
+  loadArea(true);
+};
+$('mnc').addEventListener('change', () => { $('point').textContent = 'Click the map again for this operator.'; });
 $('mnc').onchange = () => { S.mnc = $('mnc').value; refreshOverlay(); refreshSectors(); renderCellList(); };
 $('layer').onchange = () => { S.layer = $('layer').value; refreshOverlay(); };
 $('db').onchange = () => { S.db = +$('db').value; refreshOverlay(); };

@@ -33,6 +33,9 @@ from ns_linkbudget import NODATA, geometry, rsrp_from_geometry
 from .data import Area, PathLossCache
 
 TILE = 256
+# Bump when colours or layer rendering change: part of the ETag and the tile URL (``v``), so browsers
+# never reuse tiles cached as immutable under an older style.
+STYLE_VERSION = "2"
 WEB_MERCATOR = "EPSG:3857"  # XYZ web map tiles (display only; computation stays in the area CRS)
 WEB_MERCATOR_HALF = 20037508.342789244
 LAYERS = ("best", "rsrp", "margin", "count", "cell")
@@ -215,7 +218,7 @@ class TileEngine:
                 "ov": ov, "cell": cell if layer == "cell" else None, "db": db if layer == "count" else None,
                 "count": layer == "count"}
         comp_key = hashlib.sha256(json.dumps(base, sort_keys=True).encode()).hexdigest()
-        etag = hashlib.sha256(f"{comp_key}:{layer}".encode()).hexdigest()[:32]
+        etag = hashlib.sha256(f"{comp_key}:{layer}:{STYLE_VERSION}".encode()).hexdigest()[:32]
         return comp_key, etag, sources
 
     def png(self, area: Area, layer: str, z: int, x: int, y: int, mnc: str | None, cell: str | None = None,

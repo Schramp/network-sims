@@ -30,7 +30,7 @@ from ns_contracts import content_id
 
 from . import __version__
 from .data import LINK_BUDGET_FIELDS, AreaStore, PathLossCache
-from .tiles import LAYERS, TileEngine, point
+from .tiles import LAYERS, STYLE_VERSION, TileEngine, point
 
 log = logging.getLogger("gui_api")
 STATIC = Path(os.environ.get("GUI_STATIC", Path(__file__).resolve().parents[2] / "static"))
@@ -98,7 +98,8 @@ def create_app(orch=None, overrides_dir: str | None = None, cache: PathLossCache
     def get_area(area_id: str) -> dict:
         a = area_or_404(area_id)
         return {"area_id": a.id, "name": a.name, "plan": a.plan, "params": a.params, "jobs": a.jobs,
-                "complete": a.complete, "operators": a.operators, "link_budget_fields": LINK_BUDGET_FIELDS}
+                "complete": a.complete, "operators": a.operators, "link_budget_fields": LINK_BUDGET_FIELDS,
+                "style_version": STYLE_VERSION}
 
     @app.get("/api/areas/{area_id}/cells")
     def cells(area_id: str, ov: str | None = None) -> list[dict]:
