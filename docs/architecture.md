@@ -44,6 +44,7 @@ One Bayesian model ties both together. The simulated RSRP field per cell is a Ga
 | 2026-12-24 | Heavy batch compute (calibration, large simulations, GPU ray tracing) on short-lived DigitalOcean workers created and destroyed with Terraform/OpenTofu; token from environment only; case data not sent to cloud without explicit decision. Design in `docs/infrastructure.md`. |
 | 2026-12-24 | **CPU first**: all shortlisted simulators except ray tracing are CPU-only; Sionna RT runs on CPU (LLVM) for small areas. GPU workers only if CPU proves too slow (GPU ≥ ~$0.76–4/h vs CPU $0.07–0.29/h). |
 | 2026-12-24 | **Repo is the single source of code**: infra part (OpenTofu, `worker.sh`) is deployed to the control host; runtime part (compose files, job scripts) to workers. **Docker images are built by GitHub Actions** and pulled by workers from a registry. |
+| 2026-12-24 | Shared contracts: content-addressed artefacts and jobs; propagation as a pull-based worker pool with the radio source (not the cell) as unit of work; terrain shared as canonical tiles + recipe-keyed views + per-node cache. Design in `docs/contracts.md`. |
 | 2026-12-24 | Deployment: **docker-compose** for now. Keep components stateless and configured via environment so a later move to Kubernetes stays possible. |
 
 ## Principles
@@ -174,16 +175,13 @@ Known gap to handle explicitly: survey apps log the cell the handset camps on or
 
 ## Shared contracts
 
-Defined once in a `contracts/` package (JSON Schema / OpenAPI), versioned:
+Defined once in a `contracts/` package (pydantic models → JSON Schema / OpenAPI), versioned. Full design: `docs/contracts.md`. In short:
 
-- **GridSpec**: CRS (default EPSG:28992), origin, pixel size, width/height.
-- **Cell**: identity (MCC, MNC, ECI/NCI, PCI, ARFCN), position, height, azimuth, tilt, pattern ref, power, technology, validity interval.
-- **Raster artefact**: COG URI + GridSpec + band meaning (RSRP dBm, σ dB, probability, log10 LR) + provenance.
-- **StatisticsProfile**: parameter sets keyed by environment class × band × technology (× operator), simulator implementation + version it is valid for, source campaigns, validation report ref.
-- **Measurement**: time, position + accuracy, device, cell identity, RSRP/RSRQ/SNR/TA, serving flag, environment class, purpose (`calibration` / `case`). Calibration and case measurements use the same schema.
-- **Evidence**: time-ordered events (time, cell identity), with source type `cdr` (sparse snapshots) or `intercept` (every cell change while the tap is active).
-- **Hypothesis**: point, polygon, or prior raster, with time window. LR-map mode is a separate request type, flagged investigative.
-- **Provenance**: role, implementation + version, parameters, input hashes, output hash, timestamp.
+- **GridSpec** on one global RD lattice (EPSG:28992, heights NAP, antenna heights above ground), **Window** for per-source outputs.
+- **Cell / Site / AntennaPattern**, estimated attributes as distributions; **ArtefactRef** (content hash + URI); **RasterMeta**; **StatisticsProfile**; **Measurement**; **Evidence**; **Hypothesis**; **Provenance**.
+- Job envelope: job id = hash of inputs, so results are cached and reproducible.
+- **Propagation pool**: unit of work is a radio source (site × height × frequency; isotropic path loss shared by the sectors); workers pull jobs with leases.
+- **Terrain sharing**: canonical AHN/3D BAG tiles in an object store, simulator-specific **terrain views** keyed by recipe hash, one read-only cache per worker node.
 
 Every component container exposes: `GET /info` (role, implementation, version, contract version, capabilities), `POST /jobs`, `GET /jobs/{id}`, `GET /health`.
 
