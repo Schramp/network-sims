@@ -1,0 +1,75 @@
+{
+  "$defs": {
+    "JobRequest": {
+      "properties": {
+        "inputs": {
+          "additionalProperties": true,
+          "title": "Inputs",
+          "type": "object"
+        },
+        "options": {
+          "additionalProperties": true,
+          "title": "Options",
+          "type": "object"
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority",
+          "default": "batch"
+        },
+        "type": {
+          "description": "job type, e.g. propagation.v1",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "inputs"
+      ],
+      "title": "JobRequest",
+      "type": "object"
+    },
+    "Priority": {
+      "enum": [
+        "interactive",
+        "batch"
+      ],
+      "title": "Priority",
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/Lease.json",
+  "properties": {
+    "attempt": {
+      "exclusiveMinimum": 0,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "job_id": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "lease_id": {
+      "title": "Lease Id",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/JobRequest"
+    }
+  },
+  "required": [
+    "job_id",
+    "lease_id",
+    "expires_at",
+    "attempt",
+    "request"
+  ],
+  "title": "Lease",
+  "type": "object"
+}

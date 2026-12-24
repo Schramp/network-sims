@@ -1,0 +1,254 @@
+{
+  "$defs": {
+    "ArtefactKind": {
+      "enum": [
+        "raster",
+        "terrain_view",
+        "scene",
+        "table",
+        "profile",
+        "report"
+      ],
+      "title": "ArtefactKind",
+      "type": "string"
+    },
+    "ArtefactRef": {
+      "description": "Immutable stored object, addressed by the hash of its bytes.",
+      "properties": {
+        "bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bytes"
+        },
+        "id": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ArtefactKind"
+        },
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        },
+        "uri": {
+          "title": "Uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "uri",
+        "media_type",
+        "kind"
+      ],
+      "title": "ArtefactRef",
+      "type": "object"
+    },
+    "Extent": {
+      "description": "Bounding box in RD New (metres).",
+      "properties": {
+        "crs": {
+          "const": "EPSG:28992",
+          "default": "EPSG:28992",
+          "title": "Crs",
+          "type": "string"
+        },
+        "x_max": {
+          "title": "X Max",
+          "type": "number"
+        },
+        "x_min": {
+          "title": "X Min",
+          "type": "number"
+        },
+        "y_max": {
+          "title": "Y Max",
+          "type": "number"
+        },
+        "y_min": {
+          "title": "Y Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x_min",
+        "y_min",
+        "x_max",
+        "y_max"
+      ],
+      "title": "Extent",
+      "type": "object"
+    },
+    "Layer": {
+      "enum": [
+        "ahn-dtm",
+        "ahn-dsm",
+        "ndsm",
+        "buildings-3dbag",
+        "landcover-worldcover",
+        "env-class"
+      ],
+      "title": "Layer",
+      "type": "string"
+    },
+    "TargetGrid": {
+      "properties": {
+        "crs": {
+          "description": "EPSG code of the view, e.g. EPSG:4326, EPSG:32631, EPSG:28992",
+          "title": "Crs",
+          "type": "string"
+        },
+        "resolution": {
+          "exclusiveMinimum": 0,
+          "title": "Resolution",
+          "type": "number"
+        },
+        "square_cells": {
+          "default": true,
+          "title": "Square Cells",
+          "type": "boolean"
+        },
+        "unit": {
+          "enum": [
+            "m",
+            "deg"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "crs",
+        "resolution",
+        "unit"
+      ],
+      "title": "TargetGrid",
+      "type": "object"
+    },
+    "TerrainViewRecipe": {
+      "properties": {
+        "extent": {
+          "$ref": "#/$defs/Extent"
+        },
+        "format": {
+          "$ref": "#/$defs/ViewFormat"
+        },
+        "layer": {
+          "$ref": "#/$defs/Layer"
+        },
+        "nodata_fill": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "fillnodata-100",
+          "description": "fill rule; None = keep nodata",
+          "title": "Nodata Fill"
+        },
+        "release": {
+          "description": "source release, e.g. ahn5, 3dbag-2026.10",
+          "title": "Release",
+          "type": "string"
+        },
+        "resampling": {
+          "default": "bilinear",
+          "enum": [
+            "nearest",
+            "bilinear",
+            "cubic",
+            "average"
+          ],
+          "title": "Resampling",
+          "type": "string"
+        },
+        "source_resolution_m": {
+          "exclusiveMinimum": 0,
+          "title": "Source Resolution M",
+          "type": "number"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetGrid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "e.g. {'gdal': '3.8.4'}",
+          "title": "Tool Versions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "layer",
+        "release",
+        "source_resolution_m",
+        "extent",
+        "format"
+      ],
+      "title": "TerrainViewRecipe",
+      "type": "object"
+    },
+    "ViewFormat": {
+      "enum": [
+        "cog",
+        "esri-ascii",
+        "sdf",
+        "npy",
+        "mitsuba"
+      ],
+      "title": "ViewFormat",
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/TerrainViewRef.json",
+  "description": "Reference used in job inputs. ``artefact`` is filled once the view exists.",
+  "properties": {
+    "artefact": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ArtefactRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "recipe": {
+      "$ref": "#/$defs/TerrainViewRecipe"
+    },
+    "view_id": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "View Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "view_id",
+    "recipe"
+  ],
+  "title": "TerrainViewRef",
+  "type": "object"
+}

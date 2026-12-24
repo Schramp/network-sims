@@ -4,7 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Goal defined; no source code, build system, dependencies or tests exist yet. When the first code lands, add build/test/lint commands (including how to run a single test) and a short architecture overview.
+Design docs in `docs/`. First code: `contracts/` (Python package `ns_contracts`, pydantic v2, shared by all components; design `docs/contracts.md`). Also `infra/` (OpenTofu + `worker.sh` for DigitalOcean workers) and `bench/` (simulator benchmarks).
+
+Commands (contracts):
+
+```sh
+cd contracts
+.venv/bin/python -m pytest                                  # all tests
+.venv/bin/python -m pytest tests/test_grid.py -k lattice    # one test
+.venv/bin/python -m ns_contracts.export                     # regenerate schemas/ after changing a model (a test fails if stale)
+```
+
+Venv setup: this machine has no ensurepip, so `python3 -m venv --without-pip .venv && pip3 --python .venv/bin/python install -e '.[test]'`.
+
+Contract rules: content ids hash canonical JSON with `None` fields dropped, so new optional fields must default to `None`; bump `CONTRACT_VERSION` (minor = added optional field, major = anything else).
 
 ## Goal
 

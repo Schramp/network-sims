@@ -1,0 +1,40 @@
+{
+  "$defs": {
+    "Priority": {
+      "enum": [
+        "interactive",
+        "batch"
+      ],
+      "title": "Priority",
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/JobRequest.json",
+  "properties": {
+    "inputs": {
+      "additionalProperties": true,
+      "title": "Inputs",
+      "type": "object"
+    },
+    "options": {
+      "additionalProperties": true,
+      "title": "Options",
+      "type": "object"
+    },
+    "priority": {
+      "$ref": "#/$defs/Priority",
+      "default": "batch"
+    },
+    "type": {
+      "description": "job type, e.g. propagation.v1",
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "type",
+    "inputs"
+  ],
+  "title": "JobRequest",
+  "type": "object"
+}

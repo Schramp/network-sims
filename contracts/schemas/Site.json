@@ -1,0 +1,36 @@
+{
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/Site.json",
+  "properties": {
+    "ground_nap_m": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ground Nap M"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "x": {
+      "title": "X",
+      "type": "number"
+    },
+    "y": {
+      "title": "Y",
+      "type": "number"
+    }
+  },
+  "required": [
+    "id",
+    "x",
+    "y"
+  ],
+  "title": "Site",
+  "type": "object"
+}

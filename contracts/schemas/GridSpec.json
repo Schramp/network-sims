@@ -1,0 +1,44 @@
+{
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/GridSpec.json",
+  "description": "North-up raster grid in RD New. ``x_min``/``y_max`` are pixel edges.\n\nThe origin must lie on the global lattice (a multiple of the pixel size), so\ntwo grids with the same pixel size always align pixel for pixel.",
+  "properties": {
+    "crs": {
+      "const": "EPSG:28992",
+      "default": "EPSG:28992",
+      "title": "Crs",
+      "type": "string"
+    },
+    "height": {
+      "exclusiveMinimum": 0,
+      "title": "Height",
+      "type": "integer"
+    },
+    "pixel_size_m": {
+      "exclusiveMinimum": 0,
+      "title": "Pixel Size M",
+      "type": "number"
+    },
+    "width": {
+      "exclusiveMinimum": 0,
+      "title": "Width",
+      "type": "integer"
+    },
+    "x_min": {
+      "title": "X Min",
+      "type": "number"
+    },
+    "y_max": {
+      "title": "Y Max",
+      "type": "number"
+    }
+  },
+  "required": [
+    "pixel_size_m",
+    "x_min",
+    "y_max",
+    "width",
+    "height"
+  ],
+  "title": "GridSpec",
+  "type": "object"
+}

@@ -1,6 +1,6 @@
 # Shared contracts (design)
 
-Status: design, 2026-12-24. No code yet. The contracts will live in `contracts/` as one Python package (pydantic v2 models) from which JSON Schema and the OpenAPI fragments are generated, so there is one source of truth for every container.
+Status: 2026-12-24. Package started in `contracts/` (`network-sims-contracts`, import `ns_contracts`): pydantic v2 models from which the JSON Schema files in `contracts/schemas/` are generated, so there is one source of truth for every container. Implemented so far: grid, cells, artefacts, geodata (terrain views), job envelope + queue messages, `propagation.v1`. Measurement, Evidence, Hypothesis and StatisticsProfile follow when their components start.
 
 This document covers:
 
@@ -104,6 +104,41 @@ orchestrator (queue)                       worker node
 - Concurrency per node = cores / `cpu_per_job` from `/info` (crc-covlib: 1 core per job; Signal-Server: multi-threaded, fewer jobs per node).
 - Grouping: the orchestrator orders the queue by terrain view, so one node gets the jobs that share a view and warms its cache once.
 
+### Queue in PostgreSQL (decision 2026-12-24)
+
+The orchestrator keeps the queue in PostgreSQL; no separate broker. Sketch (owned by the orchestrator, not part of the contracts package):
+
+```sql
+CREATE TABLE job (
+  job_id        text PRIMARY KEY,              -- sha256:… = job_id(request, implementation, version)
+  type          text NOT NULL,
+  implementation text NOT NULL,
+  version       text NOT NULL,
+  request       jsonb NOT NULL,                -- JobRequest
+  view_ids      text[] NOT NULL DEFAULT '{}',  -- terrain views used, for cache-aware claiming
+  priority      smallint NOT NULL,             -- 0 interactive, 1 batch
+  status        text NOT NULL,                 -- queued | running | done | failed | cancelled
+  attempt       int  NOT NULL DEFAULT 0,
+  lease_id      uuid, lease_expires timestamptz, worker_id text,
+  progress      real NOT NULL DEFAULT 0,
+  result        jsonb, error jsonb,            -- JobResult / JobError
+  created_at    timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX job_claim ON job (type, implementation, version, priority, created_at) WHERE status = 'queued';
+
+-- claim (one statement, safe with many workers):
+UPDATE job SET status='running', attempt=attempt+1, lease_id=gen_random_uuid(),
+       lease_expires=now()+interval '10 minutes', worker_id=$worker
+WHERE job_id IN (
+  SELECT job_id FROM job
+  WHERE status='queued' AND type = ANY($types) AND implementation=$impl AND version=$version
+  ORDER BY priority, (view_ids && $cached_views) DESC, created_at
+  LIMIT $max_jobs FOR UPDATE SKIP LOCKED)
+RETURNING job_id, lease_id, lease_expires, attempt, request;
+```
+
+A periodic sweep returns expired leases to `queued` (or `failed` after N attempts). Submitting a job whose id already exists is an `INSERT … ON CONFLICT DO NOTHING`, which gives the result cache for free.
+
 ## 6. Sharing terrain (LiDAR) over the simulators
 
 ### The problem
@@ -199,8 +234,7 @@ Volume estimate: AHN 5 m DTM + DSM for NL ≈ 5 GB compressed; 0.5 m only for ar
 
 ## Open questions
 
-1. Queue backend for the orchestrator: plain REST over PostgreSQL (`SELECT … FOR UPDATE SKIP LOCKED`) is enough for the expected scale; Redis only if needed.
-2. Default `max_range_m` per band and environment, and the check that nodata competitors are truly negligible.
-3. Whether Signal-Server should get numeric output (patch in our fork) or a GeoTIFF writer, instead of parsing its image output.
-4. AHN release per case date: use the release closest to the case date, or always the newest? Buildings change between releases.
-5. Store results in the bucket long term, or only job ids + recompute on demand.
+1. Default `max_range_m` per band and environment, and the check that nodata competitors are truly negligible.
+2. Whether Signal-Server should get numeric output (patch in our fork) or a GeoTIFF writer, instead of parsing its image output.
+3. AHN release per case date: use the release closest to the case date, or always the newest? Buildings change between releases.
+4. Store results in the bucket long term, or only job ids + recompute on demand.

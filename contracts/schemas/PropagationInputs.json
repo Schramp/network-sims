@@ -1,0 +1,784 @@
+{
+  "$defs": {
+    "ArtefactKind": {
+      "enum": [
+        "raster",
+        "terrain_view",
+        "scene",
+        "table",
+        "profile",
+        "report"
+      ],
+      "title": "ArtefactKind",
+      "type": "string"
+    },
+    "ArtefactRef": {
+      "description": "Immutable stored object, addressed by the hash of its bytes.",
+      "properties": {
+        "bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bytes"
+        },
+        "id": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ArtefactKind"
+        },
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        },
+        "uri": {
+          "title": "Uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "uri",
+        "media_type",
+        "kind"
+      ],
+      "title": "ArtefactRef",
+      "type": "object"
+    },
+    "Cell": {
+      "properties": {
+        "arfcn": {
+          "minimum": 0,
+          "title": "Arfcn",
+          "type": "integer"
+        },
+        "azimuth_deg": {
+          "$ref": "#/$defs/Estimate"
+        },
+        "frequency_mhz": {
+          "description": "downlink centre frequency",
+          "exclusiveMinimum": 0,
+          "title": "Frequency Mhz",
+          "type": "number"
+        },
+        "height_agl_m": {
+          "$ref": "#/$defs/Estimate"
+        },
+        "id": {
+          "$ref": "#/$defs/CellId"
+        },
+        "pattern": {
+          "discriminator": {
+            "mapping": {
+              "3gpp-36.814": "#/$defs/Pattern3GPP",
+              "tabulated": "#/$defs/PatternTabulated"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Pattern3GPP"
+            },
+            {
+              "$ref": "#/$defs/PatternTabulated"
+            }
+          ],
+          "title": "Pattern"
+        },
+        "pci": {
+          "anyOf": [
+            {
+              "maximum": 1007,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pci"
+        },
+        "rs_power_dbm": {
+          "$ref": "#/$defs/Estimate"
+        },
+        "site_id": {
+          "title": "Site Id",
+          "type": "string"
+        },
+        "tilt_deg": {
+          "$ref": "#/$defs/Estimate"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid To"
+        }
+      },
+      "required": [
+        "id",
+        "site_id",
+        "arfcn",
+        "frequency_mhz",
+        "height_agl_m",
+        "azimuth_deg",
+        "tilt_deg",
+        "rs_power_dbm",
+        "valid_from"
+      ],
+      "title": "Cell",
+      "type": "object"
+    },
+    "CellId": {
+      "properties": {
+        "eci": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 268435456,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eci"
+        },
+        "mcc": {
+          "pattern": "^\\d{3}$",
+          "title": "Mcc",
+          "type": "string"
+        },
+        "mnc": {
+          "pattern": "^\\d{2,3}$",
+          "title": "Mnc",
+          "type": "string"
+        },
+        "nci": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 68719476736,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nci"
+        },
+        "technology": {
+          "$ref": "#/$defs/Technology"
+        }
+      },
+      "required": [
+        "mcc",
+        "mnc",
+        "technology"
+      ],
+      "title": "CellId",
+      "type": "object"
+    },
+    "Estimate": {
+      "properties": {
+        "dist": {
+          "default": "fixed",
+          "enum": [
+            "fixed",
+            "normal",
+            "uniform"
+          ],
+          "title": "Dist",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "spread": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "sd (normal) or half-width (uniform)",
+          "title": "Spread"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value",
+        "source"
+      ],
+      "title": "Estimate",
+      "type": "object"
+    },
+    "Extent": {
+      "description": "Bounding box in RD New (metres).",
+      "properties": {
+        "crs": {
+          "const": "EPSG:28992",
+          "default": "EPSG:28992",
+          "title": "Crs",
+          "type": "string"
+        },
+        "x_max": {
+          "title": "X Max",
+          "type": "number"
+        },
+        "x_min": {
+          "title": "X Min",
+          "type": "number"
+        },
+        "y_max": {
+          "title": "Y Max",
+          "type": "number"
+        },
+        "y_min": {
+          "title": "Y Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x_min",
+        "y_min",
+        "x_max",
+        "y_max"
+      ],
+      "title": "Extent",
+      "type": "object"
+    },
+    "GeodataInputs": {
+      "properties": {
+        "buildings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TerrainViewRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "clutter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TerrainViewRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "env_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TerrainViewRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "terrain": {
+          "$ref": "#/$defs/TerrainViewRef"
+        }
+      },
+      "required": [
+        "terrain"
+      ],
+      "title": "GeodataInputs",
+      "type": "object"
+    },
+    "GridSpec": {
+      "description": "North-up raster grid in RD New. ``x_min``/``y_max`` are pixel edges.\n\nThe origin must lie on the global lattice (a multiple of the pixel size), so\ntwo grids with the same pixel size always align pixel for pixel.",
+      "properties": {
+        "crs": {
+          "const": "EPSG:28992",
+          "default": "EPSG:28992",
+          "title": "Crs",
+          "type": "string"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "title": "Height",
+          "type": "integer"
+        },
+        "pixel_size_m": {
+          "exclusiveMinimum": 0,
+          "title": "Pixel Size M",
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "title": "Width",
+          "type": "integer"
+        },
+        "x_min": {
+          "title": "X Min",
+          "type": "number"
+        },
+        "y_max": {
+          "title": "Y Max",
+          "type": "number"
+        }
+      },
+      "required": [
+        "pixel_size_m",
+        "x_min",
+        "y_max",
+        "width",
+        "height"
+      ],
+      "title": "GridSpec",
+      "type": "object"
+    },
+    "GridTarget": {
+      "properties": {
+        "grid": {
+          "$ref": "#/$defs/GridSpec"
+        },
+        "mode": {
+          "const": "grid",
+          "default": "grid",
+          "title": "Mode",
+          "type": "string"
+        },
+        "window": {
+          "$ref": "#/$defs/Window"
+        }
+      },
+      "required": [
+        "grid",
+        "window"
+      ],
+      "title": "GridTarget",
+      "type": "object"
+    },
+    "Layer": {
+      "enum": [
+        "ahn-dtm",
+        "ahn-dsm",
+        "ndsm",
+        "buildings-3dbag",
+        "landcover-worldcover",
+        "env-class"
+      ],
+      "title": "Layer",
+      "type": "string"
+    },
+    "Pattern3GPP": {
+      "description": "3GPP TR 36.814 parametric sector pattern. Defaults realise a ~120\u00b0 sector.",
+      "properties": {
+        "a_max_db": {
+          "default": 30.0,
+          "title": "A Max Db",
+          "type": "number"
+        },
+        "kind": {
+          "const": "3gpp-36.814",
+          "default": "3gpp-36.814",
+          "title": "Kind",
+          "type": "string"
+        },
+        "phi3db_deg": {
+          "default": 65.0,
+          "title": "Phi3Db Deg",
+          "type": "number"
+        },
+        "sla_v_db": {
+          "default": 30.0,
+          "title": "Sla V Db",
+          "type": "number"
+        },
+        "theta3db_deg": {
+          "default": 10.0,
+          "title": "Theta3Db Deg",
+          "type": "number"
+        }
+      },
+      "title": "Pattern3GPP",
+      "type": "object"
+    },
+    "PatternTabulated": {
+      "description": "Horizontal and vertical cuts (1\u00b0 steps), stored as a table artefact.",
+      "properties": {
+        "kind": {
+          "const": "tabulated",
+          "default": "tabulated",
+          "title": "Kind",
+          "type": "string"
+        },
+        "table": {
+          "$ref": "#/$defs/ArtefactRef"
+        }
+      },
+      "required": [
+        "table"
+      ],
+      "title": "PatternTabulated",
+      "type": "object"
+    },
+    "PointsTarget": {
+      "description": "Calibration: table artefact of (id, x, y) in RD New.",
+      "properties": {
+        "mode": {
+          "const": "points",
+          "default": "points",
+          "title": "Mode",
+          "type": "string"
+        },
+        "points": {
+          "$ref": "#/$defs/ArtefactRef"
+        }
+      },
+      "required": [
+        "points"
+      ],
+      "title": "PointsTarget",
+      "type": "object"
+    },
+    "RadioSource": {
+      "properties": {
+        "cells": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Cell"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cells"
+        },
+        "frequency_mhz": {
+          "exclusiveMinimum": 0,
+          "title": "Frequency Mhz",
+          "type": "number"
+        },
+        "height_agl_m": {
+          "exclusiveMinimum": 0,
+          "title": "Height Agl M",
+          "type": "number"
+        },
+        "site_id": {
+          "title": "Site Id",
+          "type": "string"
+        },
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "site_id",
+        "x",
+        "y",
+        "height_agl_m",
+        "frequency_mhz"
+      ],
+      "title": "RadioSource",
+      "type": "object"
+    },
+    "Receiver": {
+      "properties": {
+        "height_agl_m": {
+          "default": 1.5,
+          "exclusiveMinimum": 0,
+          "title": "Height Agl M",
+          "type": "number"
+        }
+      },
+      "title": "Receiver",
+      "type": "object"
+    },
+    "Source": {
+      "description": "Precedence high \u2192 low: analyst > operator > antenneregister > derived > prior.",
+      "enum": [
+        "analyst",
+        "operator",
+        "antenneregister",
+        "derived",
+        "prior"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "TargetGrid": {
+      "properties": {
+        "crs": {
+          "description": "EPSG code of the view, e.g. EPSG:4326, EPSG:32631, EPSG:28992",
+          "title": "Crs",
+          "type": "string"
+        },
+        "resolution": {
+          "exclusiveMinimum": 0,
+          "title": "Resolution",
+          "type": "number"
+        },
+        "square_cells": {
+          "default": true,
+          "title": "Square Cells",
+          "type": "boolean"
+        },
+        "unit": {
+          "enum": [
+            "m",
+            "deg"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "crs",
+        "resolution",
+        "unit"
+      ],
+      "title": "TargetGrid",
+      "type": "object"
+    },
+    "Technology": {
+      "enum": [
+        "lte",
+        "nr"
+      ],
+      "title": "Technology",
+      "type": "string"
+    },
+    "TerrainViewRecipe": {
+      "properties": {
+        "extent": {
+          "$ref": "#/$defs/Extent"
+        },
+        "format": {
+          "$ref": "#/$defs/ViewFormat"
+        },
+        "layer": {
+          "$ref": "#/$defs/Layer"
+        },
+        "nodata_fill": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "fillnodata-100",
+          "description": "fill rule; None = keep nodata",
+          "title": "Nodata Fill"
+        },
+        "release": {
+          "description": "source release, e.g. ahn5, 3dbag-2026.10",
+          "title": "Release",
+          "type": "string"
+        },
+        "resampling": {
+          "default": "bilinear",
+          "enum": [
+            "nearest",
+            "bilinear",
+            "cubic",
+            "average"
+          ],
+          "title": "Resampling",
+          "type": "string"
+        },
+        "source_resolution_m": {
+          "exclusiveMinimum": 0,
+          "title": "Source Resolution M",
+          "type": "number"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetGrid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "e.g. {'gdal': '3.8.4'}",
+          "title": "Tool Versions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "layer",
+        "release",
+        "source_resolution_m",
+        "extent",
+        "format"
+      ],
+      "title": "TerrainViewRecipe",
+      "type": "object"
+    },
+    "TerrainViewRef": {
+      "description": "Reference used in job inputs. ``artefact`` is filled once the view exists.",
+      "properties": {
+        "artefact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ArtefactRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "recipe": {
+          "$ref": "#/$defs/TerrainViewRecipe"
+        },
+        "view_id": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "View Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "view_id",
+        "recipe"
+      ],
+      "title": "TerrainViewRef",
+      "type": "object"
+    },
+    "ViewFormat": {
+      "enum": [
+        "cog",
+        "esri-ascii",
+        "sdf",
+        "npy",
+        "mitsuba"
+      ],
+      "title": "ViewFormat",
+      "type": "string"
+    },
+    "Window": {
+      "description": "Sub-rectangle of a GridSpec, in pixels.",
+      "properties": {
+        "col_off": {
+          "minimum": 0,
+          "title": "Col Off",
+          "type": "integer"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "title": "Height",
+          "type": "integer"
+        },
+        "row_off": {
+          "minimum": 0,
+          "title": "Row Off",
+          "type": "integer"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "title": "Width",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "col_off",
+        "row_off",
+        "width",
+        "height"
+      ],
+      "title": "Window",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/PropagationInputs.json",
+  "properties": {
+    "geodata": {
+      "$ref": "#/$defs/GeodataInputs"
+    },
+    "max_range_m": {
+      "default": 15000.0,
+      "exclusiveMinimum": 0,
+      "title": "Max Range M",
+      "type": "number"
+    },
+    "receiver": {
+      "$ref": "#/$defs/Receiver"
+    },
+    "source": {
+      "$ref": "#/$defs/RadioSource"
+    },
+    "target": {
+      "discriminator": {
+        "mapping": {
+          "grid": "#/$defs/GridTarget",
+          "points": "#/$defs/PointsTarget"
+        },
+        "propertyName": "mode"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/GridTarget"
+        },
+        {
+          "$ref": "#/$defs/PointsTarget"
+        }
+      ],
+      "title": "Target"
+    }
+  },
+  "required": [
+    "source",
+    "target",
+    "geodata"
+  ],
+  "title": "PropagationInputs",
+  "type": "object"
+}

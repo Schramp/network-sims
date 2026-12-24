@@ -1,0 +1,97 @@
+"""Job type ``propagation.v1``.
+
+Unit of work is a radio source (site position × antenna height × frequency),
+not a cell: isotropic path loss is shared by all sectors of a site on one band.
+Cells are sent only to adapters that declare ``needs_pattern`` (ray tracers).
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import Field, PositiveFloat, model_validator
+
+from .artefacts import ArtefactRef
+from .base import Contract
+from .cells import Cell
+from .geodata import TerrainViewRef
+from .grid import Extent, GridSpec, Window
+from .jobs import JobRequest, Priority
+
+JOB_TYPE = "propagation.v1"
+
+
+class RadioSource(Contract):
+    site_id: str
+    x: float  # RD New
+    y: float
+    height_agl_m: PositiveFloat  # point value or one draw from the cell estimate
+    frequency_mhz: PositiveFloat
+    cells: list[Cell] | None = None  # only for adapters with needs_pattern
+
+
+class Receiver(Contract):
+    height_agl_m: PositiveFloat = 1.5
+
+
+class GridTarget(Contract):
+    mode: Literal["grid"] = "grid"
+    grid: GridSpec
+    window: Window
+
+    @model_validator(mode="after")
+    def _check_window(self) -> "GridTarget":
+        if not self.grid.contains(self.window):
+            raise ValueError("window exceeds grid")
+        return self
+
+
+class PointsTarget(Contract):
+    """Calibration: table artefact of (id, x, y) in RD New."""
+
+    mode: Literal["points"] = "points"
+    points: ArtefactRef
+
+
+Target = Annotated[GridTarget | PointsTarget, Field(discriminator="mode")]
+
+
+class GeodataInputs(Contract):
+    terrain: TerrainViewRef
+    clutter: TerrainViewRef | None = None
+    buildings: TerrainViewRef | None = None
+    env_class: TerrainViewRef | None = None
+
+
+class PropagationInputs(Contract):
+    source: RadioSource
+    receiver: Receiver = Field(default_factory=Receiver)
+    target: Target
+    geodata: GeodataInputs
+    max_range_m: PositiveFloat = 15_000.0
+
+    @model_validator(mode="after")
+    def _check_coverage(self) -> "PropagationInputs":
+        need = Extent.around(self.source.x, self.source.y, self.max_range_m)
+        have = self.geodata.terrain.recipe.extent
+        if (
+            need.x_min < have.x_min
+            or need.y_min < have.y_min
+            or need.x_max > have.x_max
+            or need.y_max > have.y_max
+        ):
+            raise ValueError("terrain view does not cover source ± max_range_m")
+        return self
+
+
+def propagation_request(
+    inputs: PropagationInputs,
+    options: dict | None = None,
+    priority: Priority = Priority.batch,
+) -> JobRequest:
+    return JobRequest(
+        type=JOB_TYPE,
+        inputs=inputs.model_dump(mode="json", exclude_none=True),
+        options=options or {},
+        priority=priority,
+    )

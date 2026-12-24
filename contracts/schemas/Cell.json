@@ -1,0 +1,319 @@
+{
+  "$defs": {
+    "ArtefactKind": {
+      "enum": [
+        "raster",
+        "terrain_view",
+        "scene",
+        "table",
+        "profile",
+        "report"
+      ],
+      "title": "ArtefactKind",
+      "type": "string"
+    },
+    "ArtefactRef": {
+      "description": "Immutable stored object, addressed by the hash of its bytes.",
+      "properties": {
+        "bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bytes"
+        },
+        "id": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ArtefactKind"
+        },
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        },
+        "uri": {
+          "title": "Uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "uri",
+        "media_type",
+        "kind"
+      ],
+      "title": "ArtefactRef",
+      "type": "object"
+    },
+    "CellId": {
+      "properties": {
+        "eci": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 268435456,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eci"
+        },
+        "mcc": {
+          "pattern": "^\\d{3}$",
+          "title": "Mcc",
+          "type": "string"
+        },
+        "mnc": {
+          "pattern": "^\\d{2,3}$",
+          "title": "Mnc",
+          "type": "string"
+        },
+        "nci": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 68719476736,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nci"
+        },
+        "technology": {
+          "$ref": "#/$defs/Technology"
+        }
+      },
+      "required": [
+        "mcc",
+        "mnc",
+        "technology"
+      ],
+      "title": "CellId",
+      "type": "object"
+    },
+    "Estimate": {
+      "properties": {
+        "dist": {
+          "default": "fixed",
+          "enum": [
+            "fixed",
+            "normal",
+            "uniform"
+          ],
+          "title": "Dist",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "spread": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "sd (normal) or half-width (uniform)",
+          "title": "Spread"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value",
+        "source"
+      ],
+      "title": "Estimate",
+      "type": "object"
+    },
+    "Pattern3GPP": {
+      "description": "3GPP TR 36.814 parametric sector pattern. Defaults realise a ~120\u00b0 sector.",
+      "properties": {
+        "a_max_db": {
+          "default": 30.0,
+          "title": "A Max Db",
+          "type": "number"
+        },
+        "kind": {
+          "const": "3gpp-36.814",
+          "default": "3gpp-36.814",
+          "title": "Kind",
+          "type": "string"
+        },
+        "phi3db_deg": {
+          "default": 65.0,
+          "title": "Phi3Db Deg",
+          "type": "number"
+        },
+        "sla_v_db": {
+          "default": 30.0,
+          "title": "Sla V Db",
+          "type": "number"
+        },
+        "theta3db_deg": {
+          "default": 10.0,
+          "title": "Theta3Db Deg",
+          "type": "number"
+        }
+      },
+      "title": "Pattern3GPP",
+      "type": "object"
+    },
+    "PatternTabulated": {
+      "description": "Horizontal and vertical cuts (1\u00b0 steps), stored as a table artefact.",
+      "properties": {
+        "kind": {
+          "const": "tabulated",
+          "default": "tabulated",
+          "title": "Kind",
+          "type": "string"
+        },
+        "table": {
+          "$ref": "#/$defs/ArtefactRef"
+        }
+      },
+      "required": [
+        "table"
+      ],
+      "title": "PatternTabulated",
+      "type": "object"
+    },
+    "Source": {
+      "description": "Precedence high \u2192 low: analyst > operator > antenneregister > derived > prior.",
+      "enum": [
+        "analyst",
+        "operator",
+        "antenneregister",
+        "derived",
+        "prior"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "Technology": {
+      "enum": [
+        "lte",
+        "nr"
+      ],
+      "title": "Technology",
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/Cell.json",
+  "properties": {
+    "arfcn": {
+      "minimum": 0,
+      "title": "Arfcn",
+      "type": "integer"
+    },
+    "azimuth_deg": {
+      "$ref": "#/$defs/Estimate"
+    },
+    "frequency_mhz": {
+      "description": "downlink centre frequency",
+      "exclusiveMinimum": 0,
+      "title": "Frequency Mhz",
+      "type": "number"
+    },
+    "height_agl_m": {
+      "$ref": "#/$defs/Estimate"
+    },
+    "id": {
+      "$ref": "#/$defs/CellId"
+    },
+    "pattern": {
+      "discriminator": {
+        "mapping": {
+          "3gpp-36.814": "#/$defs/Pattern3GPP",
+          "tabulated": "#/$defs/PatternTabulated"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Pattern3GPP"
+        },
+        {
+          "$ref": "#/$defs/PatternTabulated"
+        }
+      ],
+      "title": "Pattern"
+    },
+    "pci": {
+      "anyOf": [
+        {
+          "maximum": 1007,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pci"
+    },
+    "rs_power_dbm": {
+      "$ref": "#/$defs/Estimate"
+    },
+    "site_id": {
+      "title": "Site Id",
+      "type": "string"
+    },
+    "tilt_deg": {
+      "$ref": "#/$defs/Estimate"
+    },
+    "valid_from": {
+      "format": "date-time",
+      "title": "Valid From",
+      "type": "string"
+    },
+    "valid_to": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Valid To"
+    }
+  },
+  "required": [
+    "id",
+    "site_id",
+    "arfcn",
+    "frequency_mhz",
+    "height_agl_m",
+    "azimuth_deg",
+    "tilt_deg",
+    "rs_power_dbm",
+    "valid_from"
+  ],
+  "title": "Cell",
+  "type": "object"
+}

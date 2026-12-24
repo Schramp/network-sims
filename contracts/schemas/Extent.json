@@ -1,0 +1,36 @@
+{
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/Extent.json",
+  "description": "Bounding box in RD New (metres).",
+  "properties": {
+    "crs": {
+      "const": "EPSG:28992",
+      "default": "EPSG:28992",
+      "title": "Crs",
+      "type": "string"
+    },
+    "x_max": {
+      "title": "X Max",
+      "type": "number"
+    },
+    "x_min": {
+      "title": "X Min",
+      "type": "number"
+    },
+    "y_max": {
+      "title": "Y Max",
+      "type": "number"
+    },
+    "y_min": {
+      "title": "Y Min",
+      "type": "number"
+    }
+  },
+  "required": [
+    "x_min",
+    "y_min",
+    "x_max",
+    "y_max"
+  ],
+  "title": "Extent",
+  "type": "object"
+}

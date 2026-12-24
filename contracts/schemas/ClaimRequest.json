@@ -1,0 +1,46 @@
+{
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/ClaimRequest.json",
+  "properties": {
+    "implementation": {
+      "title": "Implementation",
+      "type": "string"
+    },
+    "job_types": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Job Types",
+      "type": "array"
+    },
+    "max_jobs": {
+      "default": 1,
+      "exclusiveMinimum": 0,
+      "title": "Max Jobs",
+      "type": "integer"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    },
+    "view_ids_cached": {
+      "description": "hint: prefer jobs using these views",
+      "items": {
+        "type": "string"
+      },
+      "title": "View Ids Cached",
+      "type": "array"
+    },
+    "worker_id": {
+      "title": "Worker Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "worker_id",
+    "job_types",
+    "implementation",
+    "version"
+  ],
+  "title": "ClaimRequest",
+  "type": "object"
+}

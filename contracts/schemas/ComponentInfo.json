@@ -1,0 +1,178 @@
+{
+  "$defs": {
+    "Layer": {
+      "enum": [
+        "ahn-dtm",
+        "ahn-dsm",
+        "ndsm",
+        "buildings-3dbag",
+        "landcover-worldcover",
+        "env-class"
+      ],
+      "title": "Layer",
+      "type": "string"
+    },
+    "TargetGrid": {
+      "properties": {
+        "crs": {
+          "description": "EPSG code of the view, e.g. EPSG:4326, EPSG:32631, EPSG:28992",
+          "title": "Crs",
+          "type": "string"
+        },
+        "resolution": {
+          "exclusiveMinimum": 0,
+          "title": "Resolution",
+          "type": "number"
+        },
+        "square_cells": {
+          "default": true,
+          "title": "Square Cells",
+          "type": "boolean"
+        },
+        "unit": {
+          "enum": [
+            "m",
+            "deg"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "crs",
+        "resolution",
+        "unit"
+      ],
+      "title": "TargetGrid",
+      "type": "object"
+    },
+    "TerrainInput": {
+      "description": "What an adapter declares in /info: the view shape it reads.",
+      "properties": {
+        "format": {
+          "$ref": "#/$defs/ViewFormat"
+        },
+        "layer": {
+          "$ref": "#/$defs/Layer"
+        },
+        "role": {
+          "default": "terrain",
+          "enum": [
+            "terrain",
+            "clutter",
+            "buildings",
+            "env_class"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetGrid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "layer",
+        "format"
+      ],
+      "title": "TerrainInput",
+      "type": "object"
+    },
+    "ViewFormat": {
+      "enum": [
+        "cog",
+        "esri-ascii",
+        "sdf",
+        "npy",
+        "mitsuba"
+      ],
+      "title": "ViewFormat",
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/ComponentInfo.json",
+  "description": "GET /info of every component.",
+  "properties": {
+    "capabilities": {
+      "additionalProperties": true,
+      "title": "Capabilities",
+      "type": "object"
+    },
+    "contract_version": {
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "cpu_per_job": {
+      "default": 1.0,
+      "exclusiveMinimum": 0,
+      "title": "Cpu Per Job",
+      "type": "number"
+    },
+    "gpu": {
+      "default": false,
+      "title": "Gpu",
+      "type": "boolean"
+    },
+    "implementation": {
+      "description": "e.g. crc-covlib, signal-server",
+      "title": "Implementation",
+      "type": "string"
+    },
+    "job_types": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Job Types",
+      "type": "array"
+    },
+    "memory_mb_per_job": {
+      "default": 1024,
+      "exclusiveMinimum": 0,
+      "title": "Memory Mb Per Job",
+      "type": "integer"
+    },
+    "needs_pattern": {
+      "default": false,
+      "title": "Needs Pattern",
+      "type": "boolean"
+    },
+    "options_schema": {
+      "additionalProperties": true,
+      "description": "JSON Schema of `options`",
+      "title": "Options Schema",
+      "type": "object"
+    },
+    "role": {
+      "description": "e.g. propagation, network-behaviour, lr-engine, geodata",
+      "title": "Role",
+      "type": "string"
+    },
+    "terrain_inputs": {
+      "items": {
+        "$ref": "#/$defs/TerrainInput"
+      },
+      "title": "Terrain Inputs",
+      "type": "array"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "role",
+    "implementation",
+    "version",
+    "contract_version",
+    "job_types"
+  ],
+  "title": "ComponentInfo",
+  "type": "object"
+}

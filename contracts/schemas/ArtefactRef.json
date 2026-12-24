@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "ArtefactKind": {
+      "enum": [
+        "raster",
+        "terrain_view",
+        "scene",
+        "table",
+        "profile",
+        "report"
+      ],
+      "title": "ArtefactKind",
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/ArtefactRef.json",
+  "description": "Immutable stored object, addressed by the hash of its bytes.",
+  "properties": {
+    "bytes": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Bytes"
+    },
+    "id": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/ArtefactKind"
+    },
+    "media_type": {
+      "title": "Media Type",
+      "type": "string"
+    },
+    "uri": {
+      "title": "Uri",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "uri",
+    "media_type",
+    "kind"
+  ],
+  "title": "ArtefactRef",
+  "type": "object"
+}

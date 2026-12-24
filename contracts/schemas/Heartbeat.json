@@ -1,0 +1,21 @@
+{
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/Heartbeat.json",
+  "properties": {
+    "lease_id": {
+      "title": "Lease Id",
+      "type": "string"
+    },
+    "progress": {
+      "default": 0.0,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Progress",
+      "type": "number"
+    }
+  },
+  "required": [
+    "lease_id"
+  ],
+  "title": "Heartbeat",
+  "type": "object"
+}

@@ -19,3 +19,4 @@ networksurvey*.json
 *.tfstate.*
 *.tfvars
 crash.log
+*.egg-info/

@@ -1,0 +1,253 @@
+{
+  "$defs": {
+    "Band": {
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "nodata": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nodata"
+        },
+        "quantity": {
+          "$ref": "#/$defs/Quantity"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quantity",
+        "unit"
+      ],
+      "title": "Band",
+      "type": "object"
+    },
+    "GridSpec": {
+      "description": "North-up raster grid in RD New. ``x_min``/``y_max`` are pixel edges.\n\nThe origin must lie on the global lattice (a multiple of the pixel size), so\ntwo grids with the same pixel size always align pixel for pixel.",
+      "properties": {
+        "crs": {
+          "const": "EPSG:28992",
+          "default": "EPSG:28992",
+          "title": "Crs",
+          "type": "string"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "title": "Height",
+          "type": "integer"
+        },
+        "pixel_size_m": {
+          "exclusiveMinimum": 0,
+          "title": "Pixel Size M",
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "title": "Width",
+          "type": "integer"
+        },
+        "x_min": {
+          "title": "X Min",
+          "type": "number"
+        },
+        "y_max": {
+          "title": "Y Max",
+          "type": "number"
+        }
+      },
+      "required": [
+        "pixel_size_m",
+        "x_min",
+        "y_max",
+        "width",
+        "height"
+      ],
+      "title": "GridSpec",
+      "type": "object"
+    },
+    "Provenance": {
+      "properties": {
+        "contract_version": {
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "finished_at": {
+          "format": "date-time",
+          "title": "Finished At",
+          "type": "string"
+        },
+        "host_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Host Class"
+        },
+        "image_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Digest"
+        },
+        "implementation": {
+          "title": "Implementation",
+          "type": "string"
+        },
+        "input_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Input Ids",
+          "type": "array"
+        },
+        "output_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Output Ids",
+          "type": "array"
+        },
+        "parameters": {
+          "additionalProperties": true,
+          "title": "Parameters",
+          "type": "object"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "implementation",
+        "version",
+        "contract_version",
+        "started_at",
+        "finished_at"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "Quantity": {
+      "enum": [
+        "path_loss_db",
+        "rx_power_dbm",
+        "sigma_db",
+        "probability",
+        "log10_lr",
+        "elevation_m",
+        "env_class"
+      ],
+      "title": "Quantity",
+      "type": "string"
+    },
+    "Window": {
+      "description": "Sub-rectangle of a GridSpec, in pixels.",
+      "properties": {
+        "col_off": {
+          "minimum": 0,
+          "title": "Col Off",
+          "type": "integer"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "title": "Height",
+          "type": "integer"
+        },
+        "row_off": {
+          "minimum": 0,
+          "title": "Row Off",
+          "type": "integer"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "title": "Width",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "col_off",
+        "row_off",
+        "width",
+        "height"
+      ],
+      "title": "Window",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/RasterMeta.json",
+  "description": "Metadata stored next to every raster artefact. Rasters are Float32 COG.",
+  "properties": {
+    "bands": {
+      "items": {
+        "$ref": "#/$defs/Band"
+      },
+      "minItems": 1,
+      "title": "Bands",
+      "type": "array"
+    },
+    "grid": {
+      "$ref": "#/$defs/GridSpec"
+    },
+    "provenance": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Provenance"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "window": {
+      "$ref": "#/$defs/Window"
+    }
+  },
+  "required": [
+    "grid",
+    "window",
+    "bands"
+  ],
+  "title": "RasterMeta",
+  "type": "object"
+}

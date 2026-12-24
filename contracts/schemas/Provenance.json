@@ -1,0 +1,84 @@
+{
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/Provenance.json",
+  "properties": {
+    "contract_version": {
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "finished_at": {
+      "format": "date-time",
+      "title": "Finished At",
+      "type": "string"
+    },
+    "host_class": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Host Class"
+    },
+    "image_digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Digest"
+    },
+    "implementation": {
+      "title": "Implementation",
+      "type": "string"
+    },
+    "input_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Input Ids",
+      "type": "array"
+    },
+    "output_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Output Ids",
+      "type": "array"
+    },
+    "parameters": {
+      "additionalProperties": true,
+      "title": "Parameters",
+      "type": "object"
+    },
+    "role": {
+      "title": "Role",
+      "type": "string"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "role",
+    "implementation",
+    "version",
+    "contract_version",
+    "started_at",
+    "finished_at"
+  ],
+  "title": "Provenance",
+  "type": "object"
+}
