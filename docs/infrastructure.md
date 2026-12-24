@@ -57,4 +57,6 @@ infra/scripts/worker.sh watchdog            # cron every 15 min on the control h
 
 Test 2026-12-24 (s-1vcpu-1gb, ams3): created in ~35 s, cloud-init + Docker ready, `hello-world` ran, SSH closed from outside the control host, destroyed with nothing left behind.
 
+CPU first (decision 2026-12-24): default worker sizes `s-8vcpu-16gb` ($0.143/h) or `s-8vcpu-32gb-amd` ($0.25/h) in ams3. All shortlisted simulators run on CPU; GPU only if Sionna RT on CPU proves too slow.
+
 GPU: the account's size list showed only `gpu-4000adax1-20gb` (RTX 4000 Ada, $0.76/h) and no regions with capacity. GPU access may have to be requested from DigitalOcean before GPU workers can be created.
