@@ -48,6 +48,8 @@ All modes use the same RSRP realisations (the component owns the randomness), so
 | `sequence_likelihood` *(deferred: wiretap)* | time-ordered cell sequence (wiretap) + motion model + hypothesis constraints | P(sequence \| hypothesis), computed with a hidden Markov model: hidden state = (grid location, serving cell) so hysteresis is kept; transition = motion model (speed prior, road network optional) + reselection / handover rules; emission = observed cell | LR engine (wiretap, moving phone) |
 | `sample` | trajectory or location + time window | synthetic event sequences (CDR-like or wiretap-like) | validation, LR engine fallback |
 
+The `marginal` output is a **complete categorical distribution** per pixel over all operator cells active at t that the device can use, plus "no record / no service", summing to 1. This is what lets the LR engine treat a CDR as "cell c and none of the alternatives" (see `lr-engine.md`).
+
 Probabilities are never exactly zero: output is a mixture with a small calibrated "unexplained" probability ε (registry errors, unmodelled effects). Without it a single unexpected record gives LR 0 or ∞.
 
 ## Parameters (calibrated, not configured)
