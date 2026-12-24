@@ -1,0 +1,32 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Status
+
+Goal defined; no source code, build system, dependencies or tests exist yet. When the first code lands, add build/test/lint commands (including how to run a single test) and a short architecture overview.
+
+## Goal
+
+Interactive website that shows radio (LTE/5G coverage) simulations on a map. The real purpose is **forensic evidence evaluation**: compute a **likelihood ratio (LR)** for cell-site evidence.
+
+- **Evidence E**: a set of CDRs (call detail records), each linking a phone's activity to the LTE/5G cell that served it.
+- **Hypotheses**, two modes:
+  1. **Location vs location**: H1 = phone at location/area A, H2 = phone at location/area B. Output: one LR = P(E | H1) / P(E | H2).
+  2. **LR map**: H1 = location where the likelihood (prob per m²) of E is highest; H2 = a variable location swept over the map. Output: an LR value per map cell.
+- The core model needed is **P(serving cell = c | phone at x)** for every cell c and map position x, derived from the radio simulation (cell site positions, antenna azimuth/tilt/height, frequency band, power, propagation/path-loss and shadow fading, cell-selection behaviour).
+
+## Domain caveats to respect in the code
+
+- In LR-map mode H1 is chosen *from the evidence* (the maximum-likelihood point), so every LR is ≥ 1 by construction. It is a relative-likelihood surface, not an LR between hypotheses defined before seeing the evidence. Keep the two modes distinct in UI and reporting.
+- P(E | x) is a likelihood over x, not a density. "Probability per m²" only appears after normalising over the map (equivalent to a posterior under a flat prior).
+- Multiple CDRs from one location are not independent: shadow fading is spatially fixed, so repeated records see the same fading realisation. Do not multiply per-record probabilities naively. Model dependence explicitly (e.g. integrate over shadowing realisations).
+- If records span time, the phone may move. A hypothesis is a location over a time window.
+
+## Repository
+
+- Local folder name (`bayesian_radio`) differs from the GitHub repo name (`network-sims`); they are the same project.
+- Remote: `git@github.com:Schramp/network-sims.git` (SSH, public). Default branch: `main`.
+- Repo is public, but only code (and docs about the code) is published. Data, reports and research notes stay internal: `data/`, `reports/`, `research_notes/` and `CLAUDE.local.md` are gitignored. Never commit real CDRs, measurement data, operator cell data or rasters derived from them. Tests use synthetic data only.
+- `CLAUDE.local.md` (not in git) holds internal pointers: reference dataset location and prior-art report.
+- `.gitignore` currently assumes a Python toolchain (`.venv/`, `__pycache__/`, notebook checkpoints); adjust if the stack turns out different.

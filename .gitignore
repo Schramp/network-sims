@@ -4,3 +4,11 @@ __pycache__/
 .env
 .ipynb_checkpoints/
 .DS_Store
+
+# Internal only: never publish (data, reports, research notes, local Claude notes)
+/research_notes/
+/reports/
+/data/
+CLAUDE.local.md
+*.ndjson
+networksurvey*.json
