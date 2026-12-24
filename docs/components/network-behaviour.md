@@ -37,13 +37,15 @@ Timing advance is in general **not available** in casework and is not used by th
 
 ## Modes and API
 
+**Current scope: single CDR points**, i.e. the `marginal` job: P(c | x, context) for one record. The other job types are designed here but deferred.
+
 All modes use the same RSRP realisations (the component owns the randomness), so joint probabilities are consistent with marginals.
 
 | Job type | Input | Output | Used by |
 |---|---|---|---|
 | `marginal` | fusion rasters + profile + context | P(c \| x) raster per cell | UI (coverage / best-server display), LR engine fast path |
-| `joint_likelihood` | evidence set (cells, times, event types) + grid | P(E \| x) raster, computed as E over realisations of Π P(cᵢ \| x, realisation) | LR engine (stationary hypotheses) |
-| `sequence_likelihood` | time-ordered cell sequence (wiretap) + motion model + hypothesis constraints | P(sequence \| hypothesis), computed with a hidden Markov model: hidden state = (grid location, serving cell) so hysteresis is kept; transition = motion model (speed prior, road network optional) + reselection / handover rules; emission = observed cell | LR engine (wiretap, moving phone) |
+| `joint_likelihood` *(deferred)* | evidence set (cells, times, event types) + grid | P(E \| x) raster, computed as E over realisations of Π P(cᵢ \| x, realisation) | LR engine (stationary hypotheses) |
+| `sequence_likelihood` *(deferred: wiretap)* | time-ordered cell sequence (wiretap) + motion model + hypothesis constraints | P(sequence \| hypothesis), computed with a hidden Markov model: hidden state = (grid location, serving cell) so hysteresis is kept; transition = motion model (speed prior, road network optional) + reselection / handover rules; emission = observed cell | LR engine (wiretap, moving phone) |
 | `sample` | trajectory or location + time window | synthetic event sequences (CDR-like or wiretap-like) | validation, LR engine fallback |
 
 Probabilities are never exactly zero: output is a mixture with a small calibrated "unexplained" probability ε (registry errors, unmodelled effects). Without it a single unexpected record gives LR 0 or ∞.

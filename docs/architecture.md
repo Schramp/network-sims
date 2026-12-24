@@ -36,6 +36,7 @@ One Bayesian model ties both together. The simulated RSRP field per cell is a Ga
 | 2026-12-24 | Propagation: **no own simulator**; integrate existing ones, one container each, behind one adapter contract. Shortlist and ensemble design in `docs/components/propagation.md`. |
 | 2026-12-24 | Network behaviour owns the randomness (RSRP realisations) and returns P(E \| x) jointly for an evidence set, not only per-cell marginals. Design in `docs/components/network-behaviour.md`. |
 | 2026-12-24 | Evidence: CDRs carry only time + cell ID (no event type, no TA). Wiretap location info gives every cell change while active → sequence (HMM) model. Timing advance not used in the case lane. |
+| 2026-12-24 | **Scope now: single CDR points** (one record: time + cell ID → LR for location hypotheses). Multiple-record dependence and wiretap sequences are deferred; their designs stay as notes. |
 | 2026-12-24 | Deployment: **docker-compose** for now. Keep components stateless and configured via environment so a later move to Kubernetes stays possible. |
 
 ## Principles
@@ -187,9 +188,12 @@ Every component container exposes: `GET /info` (role, implementation, version, c
 
 ## Phasing (proposal)
 
+Phases 1–4 cover **single CDR points** only.
+
+
 1. **Contracts + skeleton**: contracts package, orchestrator stub, object store, trivial implementation per role (synthetic cells, closed-form propagation, strongest-server selection), docker-compose.
 2. **First calibrated simulator**: Network Survey importer, environment classes from WorldCover/3D BAG, closed-form propagation, calibration of bias/σ/correlation, strongest-server + shadowing network model, independent-records LR engine, validation on held-out areas → first Cllr (prior only).
 2b. **Radio-map update**: GP update with case-style measurements; validate the "prior + sparse survey" setting on held-out areas and compare Cllr with prior only.
 3. **Better physics**: crc-covlib (and others) as drop-ins; each scored in the validation lane against the baseline.
 4. **Web UI**: map, hypotheses, LR / LR map, comparison of implementations.
-5. **Dynamics and 5G**: dynamic network model (movement, handover), dependence across records, NR cells.
+5. **Later**: multiple CDRs with dependence (`joint_likelihood`), wiretap sequences (`sequence_likelihood`, HMM), movement, 5G NR.
