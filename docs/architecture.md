@@ -41,6 +41,7 @@ One Bayesian model ties both together. The simulated RSRP field per cell is a Ga
 | 2026-12-24 | Cell registry: operator gives cell ID, X, Y, azimuth. Height, power, band from Antenneregister match or priors; generic 3GPP pattern (120° sector); down-tilt by geometric rule (beam hits ground at f × distance to nearest neighbouring site, f calibrated). Design in `docs/components/cell-registry.md`. |
 | 2026-12-24 | Analyst can export inferred cell settings, correct them (spreadsheet or GUI) and re-import; corrections are a versioned, audited override layer with highest precedence; report lists overrides and LR with/without them. |
 | 2026-12-24 | Calibration & validation lane: spatial block folds (FIT / CALIBRATE-LR / TEST), simulation at measurement points, profile fits per environment × band, synthetic single-CDR cases with x₀ placed randomly inside H1, metrics at propagation / serving / LR level. Design in `docs/components/calibration-validation.md`. |
+| 2026-12-24 | Heavy batch compute (calibration, large simulations, GPU ray tracing) on short-lived DigitalOcean workers created and destroyed with Terraform/OpenTofu; token from environment only; case data not sent to cloud without explicit decision. Design in `docs/infrastructure.md`. |
 | 2026-12-24 | Deployment: **docker-compose** for now. Keep components stateless and configured via environment so a later move to Kubernetes stays possible. |
 
 ## Principles

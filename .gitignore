@@ -12,3 +12,10 @@ __pycache__/
 CLAUDE.local.md
 *.ndjson
 networksurvey*.json
+
+# Terraform / OpenTofu: state, local plugins, variables may hold secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
