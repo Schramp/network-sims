@@ -5,6 +5,9 @@
 #   worker.sh extend [hours]      keep the worker alive until [hours] (default 4) from now
 #   worker.sh ssh [cmd...]        ssh into worker (or run a command)
 #   worker.sh sync                copy the repo copy on the control host (~/network-sims) to /work/network-sims on the worker
+#   worker.sh tunnel [lport] [rport]  forward 127.0.0.1:lport on the control host to the worker's
+#                                 127.0.0.1:rport (default 18080 -> 8080, the dev viewer); from a laptop:
+#                                 ssh -t -L 8080:127.0.0.1:18080 <control-host> '~/network-sims/infra/scripts/worker.sh tunnel'
 #   worker.sh status              show worker IP / state
 #   worker.sh down                destroy worker
 #   worker.sh watchdog            destroy any network-sims droplet older than its TTL tag (for cron)
@@ -113,6 +116,8 @@ case "${1:-}" in
   down)     cmd_down ;;
   ssh)      shift; ssh_worker "$@" ;;
   sync)     cmd_sync ;;
+  tunnel)   shift; echo "forwarding 127.0.0.1:${1:-18080} -> worker 127.0.0.1:${2:-8080}; Ctrl-C to stop"
+            ssh_worker -N -o ExitOnForwardFailure=yes -L "127.0.0.1:${1:-18080}:127.0.0.1:${2:-8080}" ;;
   status)   cmd_status ;;
   extend)   shift; cmd_extend "$@" ;;
   watchdog) cmd_watchdog ;;

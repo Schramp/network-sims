@@ -11,7 +11,7 @@ Country-neutral: register columns come from a mapping YAML, network priors from
 a profile YAML. Needs GDAL (run inside the geodata image).
 
   python3 generate.py --register antennes.gpkg --mapping nl-antenneregister.yaml \
-      --profile profile-nl-lte.yaml --circle 84420,451290,5000 --seed 1 --out ypenburg-r5km
+      --profile profile-nl-lte.yaml --circle 84695,450378,5000 --seed 1 --out ypenburg-c2-r5km
 """
 
 from __future__ import annotations
