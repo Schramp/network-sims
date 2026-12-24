@@ -125,3 +125,45 @@ def test_areas_listing(client):
     a = client.get("/api/areas/sha256:area").json()
     assert a["operators"] == ["01", "02"] and a["complete"]
     assert client.get("/api/areas/sha256:nope").status_code == 404
+
+
+def test_tile_keys_change_only_with_what_affects_the_tile(tmp_path):
+    from gui_api.data import AreaStore, PathLossCache, read_cog
+    from gui_api.tiles import TileEngine
+
+    reads = []
+
+    def counting_reader(path):
+        reads.append(path)
+        return read_cog(path)
+
+    cache = PathLossCache(max_items=0, reader=counting_reader)  # no path loss caching: count every read
+    area = AreaStore(FakeOrch(tmp_path)).get("sha256:area")
+    eng = TileEngine(cache)
+    lon, lat = ll(84_000, 450_000)  # site a; b is 2 km east, inside range -> both overlap
+    x, y = lonlat_tile(lon, lat, 15)
+    k_best = eng.key(area, "best", 15, x, y, "01", None, 6, None)
+    k_rsrp = eng.key(area, "rsrp", 15, x, y, "01", None, 6, None)
+    assert k_best[0] == k_rsrp[0] and k_best[1] != k_rsrp[1]  # same composite, different colouring
+    eng.png(area, "best", 15, x, y, "01")
+    n = len(reads)
+    eng.png(area, "rsrp", 15, x, y, "01")
+    eng.png(area, "margin", 15, x, y, "01")
+    assert len(reads) == n and len(eng.composites._d) == 1  # layer switch: no new computation
+    # an edit of another operator's cell leaves operator 01 tiles valid; an own cell's edit does not
+    assert eng.key(area, "best", 15, x, y, "01", None, 6, {"001-02-4": {"azimuth_deg": 0}})[1] == k_best[1]
+    assert eng.key(area, "best", 15, x, y, "01", None, 6, {"001-01-1": {"azimuth_deg": 0}})[1] != k_best[1]
+    # a tile far away from every source has no sources and ignores all edits
+    fx, fy = lonlat_tile(*ll(84_000, 470_000), 15)
+    assert eng.key(area, "best", 15, fx, fy, "01", None, 6, None)[2] == []
+
+
+def test_http_revalidation(client):
+    lon, lat = ll(85_000, 450_000)
+    x, y = lonlat_tile(lon, lat, 14)
+    url = f"/api/areas/sha256:area/tiles/best/14/{x}/{y}.png?mnc=01"
+    r = client.get(url)
+    etag = r.headers["etag"]
+    assert "immutable" in r.headers["cache-control"]
+    r2 = client.get(url, headers={"If-None-Match": etag})
+    assert r2.status_code == 304 and r2.content == b""

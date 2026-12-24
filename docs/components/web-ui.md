@@ -94,6 +94,24 @@ L2 is the step that makes the UI genuinely interactive: replace pre-rendered PNG
 a small tile service. It reuses `ns_linkbudget` and the per-source path loss rasters
 that already exist; no new simulation work.
 
+## 5a. Tile caching (gui-api)
+
+Tiles are computed on demand; the cache is tied to what actually affects a tile:
+
+- **Key per tile** = area + finished sources whose range overlaps the tile (job ids) +
+  operator + overrides of those sources' cells (+ cell for the single-cell layer, threshold
+  for the count layer). A finished job or an edit invalidates only tiles within range of it.
+- **Composite cache**: strongest / second strongest RSRP and cell index per tile (float16 /
+  int16, ~0.4 MB). Strongest cell, strongest RSRP and margin are colourings of one
+  composite, so switching layers needs no computation.
+- **HTTP**: the key is the ETag. Complete areas: `max-age=86400, immutable`; running areas:
+  `no-cache`, so the browser revalidates and gets `304 Not Modified` when nothing nearby
+  finished.
+- **Link budget**: geometry (bearing, elevation angle) once per radio source; sectors only
+  add their pattern.
+- Remaining latency: SSH tunnel + 6 browser connections per host; goes away with HTTP/2
+  behind Caddy.
+
 ## 6. Architecture of the UI
 
 ```

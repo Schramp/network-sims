@@ -18,7 +18,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-from functools import lru_cache
 from pathlib import Path
 
 import httpx
@@ -31,7 +30,7 @@ from ns_contracts import content_id
 
 from . import __version__
 from .data import LINK_BUDGET_FIELDS, AreaStore, PathLossCache
-from .tiles import LAYERS, point, render
+from .tiles import LAYERS, TileEngine, point
 
 log = logging.getLogger("gui_api")
 STATIC = Path(os.environ.get("GUI_STATIC", Path(__file__).resolve().parents[2] / "static"))
@@ -67,6 +66,7 @@ def create_app(orch=None, overrides_dir: str | None = None, cache: PathLossCache
     cache = cache or PathLossCache(int(os.environ.get("GUI_PATHLOSS_CACHE", "1500")))
     ov_dir = Path(overrides_dir or os.environ.get("GUI_OVERRIDES_DIR", "/data/gui/overrides"))
     ov_dir.mkdir(parents=True, exist_ok=True)
+    engine = TileEngine(cache, composites=int(os.environ.get("GUI_COMPOSITE_CACHE", "800")))
     app = FastAPI(title="network-sims gui-api", version=__version__)
 
     def area_or_404(area_id: str):
@@ -85,12 +85,6 @@ def create_app(orch=None, overrides_dir: str | None = None, cache: PathLossCache
         if o.area_id != area_id:
             raise HTTPException(422, "overrides belong to another area")
         return o.cells
-
-    @lru_cache(maxsize=4096)
-    def tile_cached(area_id: str, complete_key: str, layer: str, z: int, x: int, y: int, mnc: str | None,
-                    cell: str | None, db: float, ov: str | None) -> bytes:
-        area = areas.get(area_id)
-        return render(area, cache, layer, z, x, y, mnc, cell=cell, db=db, overrides=load_overrides(ov, area_id))
 
     @app.get("/health")
     def health() -> dict:
@@ -126,21 +120,24 @@ def create_app(orch=None, overrides_dir: str | None = None, cache: PathLossCache
         return point(a, cache, lon, lat, mnc, load_overrides(ov, area_id))
 
     @app.get("/api/areas/{area_id}/tiles/{layer}/{z}/{x}/{y}.png")
-    def tile(area_id: str, layer: str, z: int, x: int, y: int, mnc: str | None = None, cell: str | None = None,
-             db: float = 6.0, ov: str | None = None) -> Response:
+    def tile(area_id: str, layer: str, z: int, x: int, y: int, request: Request, mnc: str | None = None,
+             cell: str | None = None, db: float = 6.0, ov: str | None = None) -> Response:
         if layer not in LAYERS:
             raise HTTPException(404, f"layer must be one of {LAYERS}")
         if not (0 <= z <= 22 and 0 <= x < (1 << z) and 0 <= y < (1 << z)):
             raise HTTPException(404, "tile out of range")
         a = area_or_404(area_id)
-        # complete areas are immutable: cache freely; incomplete ones change as jobs finish
-        key = "complete" if a.complete else str(sum(1 for s in a.sources.values() if s.path))
+        overrides = load_overrides(ov, area_id)
         try:
-            png = tile_cached(area_id, key, layer, z, x, y, mnc, cell, db, ov)
+            etag = '"%s"' % engine.key(a, layer, z, x, y, mnc, cell, db, overrides)[1]
+            # complete areas never change for a given key; running ones are revalidated (304 if unchanged)
+            cc = "private, max-age=86400, immutable" if a.complete else "private, no-cache"
+            if request.headers.get("if-none-match") == etag:
+                return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cc})
+            _, png = engine.png(a, layer, z, x, y, mnc, cell=cell, db=db, overrides=overrides)
         except KeyError as e:
             raise HTTPException(404, str(e))
-        headers = {"Cache-Control": "private, max-age=3600" if a.complete else "no-store"}
-        return Response(png, media_type="image/png", headers=headers)
+        return Response(png, media_type="image/png", headers={"ETag": etag, "Cache-Control": cc})
 
     @app.put("/api/overrides")
     def put_overrides(o: Overrides, request: Request) -> dict:

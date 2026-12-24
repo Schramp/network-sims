@@ -74,14 +74,35 @@ def angles(ant: Antenna, dx: np.ndarray, dy: np.ndarray, rx_height_m: float,
     return phi, theta
 
 
+def geometry(dx: np.ndarray, dy: np.ndarray, tx_height_m: float, rx_height_m: float,
+             ground_tx_m: float | None = None, ground_rx_m: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Bearing from the antenna (deg clockwise from grid north) and elevation angle below horizon.
+
+    Independent of azimuth and tilt, so the sectors of one radio source share it.
+    """
+    bearing = np.degrees(np.arctan2(dx, dy))
+    dz = tx_height_m - rx_height_m
+    if ground_tx_m is not None and ground_rx_m is not None:
+        dz = dz + (ground_tx_m - ground_rx_m)
+    theta = np.degrees(np.arctan2(dz, np.maximum(np.hypot(dx, dy), 1.0)))
+    return bearing, theta
+
+
+def rsrp_from_geometry(path_loss_db: np.ndarray, ant: Antenna, bearing_deg: np.ndarray, theta_deg: np.ndarray,
+                       rx_gain_dbi: float = 0.0, losses_db: float = 0.0) -> np.ndarray:
+    """RSRP (dBm) from path loss and precomputed geometry (see :func:`geometry`)."""
+    pl = np.asarray(path_loss_db, dtype=np.float64)
+    phi = (bearing_deg - ant.azimuth_deg + 180.0) % 360.0 - 180.0
+    out = ant.rs_power_dbm + ant.max_gain_dbi + pattern_db(ant, phi, theta_deg) - pl + rx_gain_dbi - losses_db
+    return np.where(pl == NODATA, NODATA, out).astype(np.float32)
+
+
 def rsrp(path_loss_db: np.ndarray, ant: Antenna, dx: np.ndarray, dy: np.ndarray, rx_height_m: float = 1.5,
          rx_gain_dbi: float = 0.0, losses_db: float = 0.0,
          ground_tx_m: float | None = None, ground_rx_m: np.ndarray | None = None) -> np.ndarray:
     """RSRP (dBm) for path losses at offsets dx/dy (metres) from the antenna. Works for grids and point lists."""
-    pl = np.asarray(path_loss_db, dtype=np.float64)
-    phi, theta = angles(ant, dx, dy, rx_height_m, ground_tx_m, ground_rx_m)
-    out = ant.rs_power_dbm + ant.max_gain_dbi + pattern_db(ant, phi, theta) - pl + rx_gain_dbi - losses_db
-    return np.where(pl == NODATA, NODATA, out).astype(np.float32)
+    bearing, theta = geometry(dx, dy, ant.height_agl_m, rx_height_m, ground_tx_m, ground_rx_m)
+    return rsrp_from_geometry(path_loss_db, ant, bearing, theta, rx_gain_dbi, losses_db)
 
 
 def grid_offsets(geotransform: tuple, width: int, height: int, site_x: float, site_y: float) -> tuple[np.ndarray, np.ndarray]:
