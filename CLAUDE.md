@@ -18,7 +18,7 @@ Interactive website that shows radio (LTE/5G coverage) simulations on a map. The
 
 ## Design decision: simulation first
 
-Case work runs on **simulation plus general statistics as prior/baseline**, because measurements of the case area normally do not exist (hypothesis locations are known only afterwards). When case measurements do exist, they update that prior (Bayesian: GP conditioning or a Bayesian network), shifting simulated values towards measured ones; they never replace the simulation. Measurement data is used offline to calibrate location-independent statistics (bias/σ per environment class, shadowing correlation, cell-selection parameters, LR calibration) and to validate on spatially held-out areas. See `docs/architecture.md` (one container per component, drop-in implementations per role, shared `contracts/`).
+Case work runs on **simulation plus general statistics as prior/baseline**, because measurements of the case area normally do not exist (hypothesis locations are known only afterwards). When case measurements do exist, they update that prior (Bayesian: GP conditioning or a Bayesian network), shifting simulated values towards measured ones; they never replace the simulation. Measurement data is used offline to calibrate location-independent statistics (bias/σ per environment class, shadowing correlation, cell-selection parameters, LR calibration) and to validate on spatially held-out areas. See `docs/architecture.md` (one container per component, drop-in implementations per role, shared `contracts/`). Components talk REST + JSON (OpenAPI, async jobs); deployment is docker-compose.
 
 ## Domain caveats to respect in the code
 

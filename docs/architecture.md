@@ -27,6 +27,14 @@ One Bayesian model ties both together. The simulated RSRP field per cell is a Ga
                                                                   cell plan + geodata            CDR evidence + hypotheses
 ```
 
+## Decisions
+
+| Date | Decision |
+|---|---|
+| 2026-12-24 | Simulation first: simulation + general statistics form the prior; measurements calibrate offline and, when present, update the prior in case work. |
+| 2026-12-24 | Component APIs: **REST + JSON** (OpenAPI per component), async job pattern for long work. |
+| 2026-12-24 | Deployment: **docker-compose** for now. Keep components stateless and configured via environment so a later move to Kubernetes stays possible. |
+
 ## Principles
 
 1. **One big component = one container**, talking over a documented API (OpenAPI). No shared code paths between components except the shared contract schemas.
