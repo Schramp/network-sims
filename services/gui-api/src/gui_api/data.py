@@ -80,7 +80,7 @@ class Area:
         self.range_m = float(self.params.get("max_range_m", 15_000))
         self.rx_height_m = float(self.params.get("receiver_height_m", 1.5))
         self.complete = not (set(self.jobs) - {"done", "failed", "cancelled"})
-        to_ll = Transformer.from_crs(self.crs, WGS84, always_xy=True)
+        to_ll = Transformer.from_crs(self.crs, WGS84, always_xy=True)  # once per area load
         self.cells: list[CellInfo] = []
         self.sources: dict[str, Source] = {}
         for entry in sorted(manifest, key=lambda e: e["job_id"]):

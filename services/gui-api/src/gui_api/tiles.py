@@ -21,6 +21,7 @@ import json
 import math
 import threading
 from collections import OrderedDict
+from functools import lru_cache
 
 import numpy as np
 from PIL import Image
@@ -44,6 +45,12 @@ COUNT_COLOURS = np.array([(0, 0, 0), (44, 123, 182), (171, 217, 233), (255, 255,
                           (215, 25, 28)], dtype=np.uint8)  # 1, 2, 3, 4, 5+ cells
 
 
+@lru_cache(maxsize=64)
+def transformer(src: str, dst: str) -> Transformer:
+    """Cached: building a pyproj Transformer costs tens of milliseconds."""
+    return Transformer.from_crs(src, dst, always_xy=True)
+
+
 def tile_bounds(z: int, x: int, y: int) -> tuple[float, float, float, float]:
     size = 2 * WEB_MERCATOR_HALF / (1 << z)
     x0 = -WEB_MERCATOR_HALF + x * size
@@ -58,7 +65,7 @@ def tile_points(area: Area, z: int, x: int, y: int) -> tuple[np.ndarray, np.ndar
     xs = x0 + (np.arange(TILE) + 0.5) * step
     ys = y1 - (np.arange(TILE) + 0.5) * step
     mx, my = np.meshgrid(xs, ys)
-    t = Transformer.from_crs(WEB_MERCATOR, area.crs, always_xy=True)
+    t = transformer(WEB_MERCATOR, area.crs)
     ax, ay = t.transform(mx.ravel(), my.ravel())
     return np.asarray(ax), np.asarray(ay)
 
@@ -80,7 +87,7 @@ def tile_bbox(area: Area, z: int, x: int, y: int) -> tuple[float, float, float, 
     t = np.linspace(0, 1, 9)
     ex = np.concatenate([x0 + (x1 - x0) * t, np.full(9, x1), x1 - (x1 - x0) * t, np.full(9, x0)])
     ey = np.concatenate([np.full(9, y0), y0 + (y1 - y0) * t, np.full(9, y1), y1 - (y1 - y0) * t])
-    ax, ay = Transformer.from_crs(WEB_MERCATOR, area.crs, always_xy=True).transform(ex, ey)
+    ax, ay = transformer(WEB_MERCATOR, area.crs).transform(ex, ey)
     return float(np.min(ax)), float(np.min(ay)), float(np.max(ax)), float(np.max(ay))
 
 
@@ -131,14 +138,17 @@ def ramp(v: np.ndarray, stops) -> np.ndarray:
     return np.stack([np.interp(v, xs, [s[1][k] for s in stops]) for k in range(3)], axis=-1).astype(np.uint8)
 
 
+@lru_cache(maxsize=16)
+def _palette(area: Area) -> np.ndarray:
+    return np.array([[int(c.colour[k:k + 2], 16) for k in (1, 3, 5)] for c in area.cells] or [[0, 0, 0]], np.uint8)
+
+
 def colourise(area: Area, layer: str, best: np.ndarray, second: np.ndarray, idx: np.ndarray,
               count: np.ndarray | None = None, alpha: int = 255) -> bytes:
     covered = np.isfinite(best)
     rgb = np.zeros((best.size, 3), np.uint8)
     if layer == "best":
-        palette = np.array([[int(c.colour[k:k + 2], 16) for k in (1, 3, 5)] for c in area.cells] or [[0, 0, 0]],
-                           np.uint8)
-        rgb[covered] = palette[idx[covered]]
+        rgb[covered] = _palette(area)[idx[covered]]
     elif layer in ("rsrp", "cell"):
         rgb[covered] = ramp(best[covered], RSRP_STOPS)
     elif layer == "margin":
@@ -244,7 +254,7 @@ def render(area: Area, cache: PathLossCache, layer: str, z: int, x: int, y: int,
 def point(area: Area, cache: PathLossCache, lon: float, lat: float, mnc: str | None,
           overrides: dict | None = None, limit: int = 15) -> dict:
     """All cells' RSRP at one position, strongest first."""
-    t = Transformer.from_crs(WGS84, area.crs, always_xy=True)
+    t = transformer(WGS84, area.crs)
     x, y = t.transform(lon, lat)
     px, py = np.array([x]), np.array([y])
     _, _, _, per_cell = compute(area, cache, px, py, mnc, overrides, want_all=True)
