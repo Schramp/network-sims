@@ -83,3 +83,14 @@ Test 2026-12-24 (s-1vcpu-1gb, ams3): created in ~35 s, cloud-init + Docker ready
 CPU first (decision 2026-12-24): default worker sizes `s-8vcpu-16gb` ($0.143/h) or `s-8vcpu-32gb-amd` ($0.25/h) in ams3. All shortlisted simulators run on CPU; GPU only if Sionna RT on CPU proves too slow.
 
 GPU: the account's size list showed only `gpu-4000adax1-20gb` (RTX 4000 Ada, $0.76/h) and no regions with capacity. GPU access may have to be requested from DigitalOcean before GPU workers can be created.
+
+## Network exposure (rule: everything internal)
+
+No component API is reachable from the internet. Layers:
+
+1. **Cloud firewall** (DigitalOcean, outside the droplet, set by OpenTofu): inbound only TCP 22 from the control host's IP. Everything else is dropped before it reaches the droplet. Docker's habit of opening published ports in the host's iptables cannot bypass it. Checked from outside on 2026-12-24: ports 22, 5432, 8000–8002 all filtered.
+2. **Docker**: services talk over the compose network; published ports bind to `127.0.0.1` only (`deploy/compose.yaml`). Postgres publishes no port at all.
+3. **Access for us**: SSH via the control host (`worker.sh ssh`), port forwards over that SSH session for debugging.
+4. **Auth inside**: worker endpoints of the orchestrator (`/queue/claim`, heartbeat, complete) require a bearer token (`ORCH_WORKER_TOKEN`); secrets live in `deploy/.env` (gitignored), generated per deployment.
+5. **Later, the GUI**: the only public entry will be Caddy (TLS) → oauth2-proxy (Google SSO, allowlist) → web UI / API. Opening 443 in the cloud firewall happens only together with that, never for a bare component.
+6. **Later, remote workers**: workers on other droplets reach the orchestrator and store over the DigitalOcean private VPC network (or an SSH/WireGuard tunnel), never over public ports.
