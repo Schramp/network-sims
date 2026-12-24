@@ -43,7 +43,9 @@ def project(pos, crs):
 
 
 def main():
-    lon, lat = (float(sys.argv[1]), float(sys.argv[2])) if len(sys.argv) > 2 else (4.3584, 52.0454)
+    if len(sys.argv) < 3:
+        sys.exit("usage: submit_example.py <lon> <lat> [model]  (WGS84 position of a test site)")
+    lon, lat = float(sys.argv[1]), float(sys.argv[2])
     model = sys.argv[3] if len(sys.argv) > 3 else "LONGLEY_RICE"
     site = Position(lon=lon, lat=lat)
     info = ComponentInfo.model_validate(get(f"{ADAPTER}/info"))

@@ -131,6 +131,10 @@ def create_app(queue: Queue | None = None, sweep_seconds: float | None = None, g
         status = q().create_area(req, plan)
         return {**status, "plan": plan.summary()}
 
+    @app.get("/areas")
+    def list_areas() -> list[dict]:
+        return q().areas()
+
     @app.get("/areas/{area_id}")
     def get_area(area_id: str) -> dict:
         st = q().area_status(area_id)

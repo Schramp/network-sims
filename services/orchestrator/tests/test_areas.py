@@ -126,3 +126,7 @@ def test_area_endpoints(queue):
         m = c.get(f"/areas/{a['area_id']}/manifest").json()
         assert sorted(len(x["cells"]) for x in m) == [1, 2, 3]
         assert c.get("/registry").json()[0]["implementation"] == "fake-sim"
+        listed = c.get("/areas").json()
+        assert [x["area_id"] for x in listed] == [a["area_id"]] and listed[0]["jobs"] == {"queued": 3}
+        st = c.get(f"/areas/{a['area_id']}").json()
+        assert st["params"]["max_range_m"] == 5000 and "cells" not in st["params"]

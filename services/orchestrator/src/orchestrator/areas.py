@@ -18,6 +18,7 @@ from typing import Any, Callable
 from pydantic import BaseModel, Field, PositiveFloat
 from pyproj import Transformer
 
+from ns_contracts.grid import WGS84
 from ns_contracts import (
     Cell,
     ComponentInfo,
@@ -118,7 +119,7 @@ def plan_area(
     centre = Position(lon=lon, lat=lat)
     dataset, crs = select(terrain.layer.value, centre)  # the terrain dataset fixes the analysis CRS
     datasets = {t.role: (dataset if t is terrain else select(t.layer.value, centre)[0]) for t in needed}
-    to_crs = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    to_crs = Transformer.from_crs(WGS84, crs, always_xy=True)
     xy = {sid: to_crs.transform(s.position.lon, s.position.lat) for sid, s in sites.items()}
 
     used = {c.site_id for c in req.cells}

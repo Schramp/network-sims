@@ -115,7 +115,7 @@ const map = new maplibregl.Map({
                       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' } },
     layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
   },
-  center: [4.3625, 52.0373], zoom: 12,
+  center: [0, 0], zoom: 1,  // no built-in location: the view fits the area once viewer.json is loaded
 });
 map.addControl(new maplibregl.NavigationControl(), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }));

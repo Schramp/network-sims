@@ -244,13 +244,24 @@ def _create_area(self, request, plan) -> dict:
 
 def _area_status(self, area_id: str) -> dict | None:
     with self.pool.connection() as c:
-        a = c.execute("SELECT area_id, name, plan, created_at FROM area WHERE area_id=%s", (area_id,)).fetchone()
+        a = c.execute("""SELECT area_id, name, plan, request - 'cells' - 'sites' AS params, created_at
+                         FROM area WHERE area_id=%s""", (area_id,)).fetchone()
         if a is None:
             return None
         rows = c.execute(
             """SELECT j.status, count(*) AS n FROM area_job aj JOIN job j USING (job_id)
                WHERE aj.area_id=%s GROUP BY j.status""", (area_id,)).fetchall()
     return {**a, "jobs": {r["status"]: r["n"] for r in rows}}
+
+
+def _areas(self) -> list[dict]:
+    with self.pool.connection() as c:
+        return c.execute(
+            """SELECT a.area_id, a.name, a.plan, a.request - 'cells' - 'sites' AS params, a.created_at,
+                      (SELECT jsonb_object_agg(status, n) FROM (
+                         SELECT j.status, count(*) AS n FROM area_job aj JOIN job j USING (job_id)
+                         WHERE aj.area_id = a.area_id GROUP BY j.status) s) AS jobs
+               FROM area a ORDER BY a.created_at DESC""").fetchall()
 
 
 def _area_manifest(self, area_id: str) -> list[dict]:
@@ -266,4 +277,5 @@ Queue.implementation = _implementation
 Queue.implementations = _implementations
 Queue.create_area = _create_area
 Queue.area_status = _area_status
+Queue.areas = _areas
 Queue.area_manifest = _area_manifest
