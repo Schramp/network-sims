@@ -1,10 +1,11 @@
 # Synthetic network profile: LTE layers and priors for generated cell lists.
 # Carriers follow the EARFCNs most seen in the reference survey; probabilities are guesses for testing.
 mcc: "001"          # 3GPP test network: generated IDs can never be mistaken for real ones
-# The register does not name operators and one mast often carries several. Each installation gets
-# ceil(lte_antennas / antennas_per_operator) operators (at most all of them), chosen at random.
+# The register does not name operators. Operators share masts and rooftops; each operator's
+# installation is a separate register row, a few to tens of metres apart. Rows within
+# mast_radius_m form one shared location; its first rows get distinct operators.
 operators: ["01", "02", "03"]
-antennas_per_operator: 3
+mast_radius_m: 25
 enb_id_start: 100000
 macro:
   sectors: 3

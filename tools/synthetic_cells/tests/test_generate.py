@@ -24,7 +24,8 @@ def register(tmp_path) -> str:
     for name, t in [("gml_id", ogr.OFTString), ("VIERG", ogr.OFTReal), ("VIJFG", ogr.OFTReal),
                     ("MOBIELE_COMMUNICATIE", ogr.OFTReal), ("SMALL_CELL_INDICATOR", ogr.OFTString)]:
         lyr.CreateField(ogr.FieldDefn(name, t))
-    rows = [("a", 80_000, 450_000, 6, 3, 9, "N"), ("b", 82_000, 451_000, 3, 0, 3, "N"),
+    rows = [("a", 80_000, 450_000, 1, 1, 1, "N"), ("a", 80_012, 450_009, 1, 0, 1, "N"),  # shared roof, 15 m apart
+            ("b", 82_000, 451_000, 1, 0, 1, "N"),
             ("c", 81_000, 449_000, 1, 0, 1, "J"), ("d", 83_000, 452_000, 0, 0, 2, "N"),
             ("e", 120_000, 480_000, 6, 0, 6, "N")]
     for gid, x, y, lte, nr, mob, small in rows:
@@ -45,11 +46,13 @@ def test_earfcn_table():
 
 def test_generate_from_register(register):
     rows = read_register(register, MAPPING, (77_000, 444_000, 92_000, 459_000))
-    assert [r["id"] for r in rows] == ["a", "c", "b", "d"]  # e outside bbox; sorted by position
+    assert [r["id"] for r in rows] == ["a", "a", "c", "b", "d"]  # e outside bbox; sorted by position
     sites, cells = generate(rows, PROFILE, MAPPING["crs"], seed=1)
-    # a: 6 LTE antennas -> 2 operators; b: 3 -> 1; c: small cell -> 1; d: no 4G -> none
+    # a: two 4G installations at one position -> one mast, 2 distinct operators; b, c: 1; d: no 4G -> none
     assert len(sites) == 4
-    assert {s.position for s in sites[:2]} == {sites[0].position}  # a's two operators share the mast
+    assert abs(sites[0].position.lon - sites[1].position.lon) < 0.0005  # own coordinates, same roof
+    mncs = {c.id.mnc for c in cells if c.site_id in (sites[0].id, sites[1].id)}
+    assert len(mncs) == 2
     ecis = [c.id.eci for c in cells]
     assert len(ecis) == len(set(ecis)) and all(c.id.mcc == "001" for c in cells)
     small = [c for c in cells if c.site_id == sites[2].id]

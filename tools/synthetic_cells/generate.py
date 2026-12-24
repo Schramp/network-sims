@@ -1,6 +1,7 @@
 """Generate a synthetic operator cell list from a public antenna register snapshot.
 
-Real antenna positions, synthetic everything else (test-network IDs MCC 001,
+Real antenna positions (one register row = one operator installation; rows within
+mast_radius_m = one shared location with distinct operators), synthetic everything else (test-network IDs MCC 001,
 sectors, carriers, heights, power), with a fixed seed so the result is
 reproducible. Writes:
   <out>.truth.json     all generated attributes (ground truth for tests)
@@ -19,6 +20,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import random
 from datetime import datetime
 from pathlib import Path
@@ -77,6 +79,29 @@ def read_register(path: str, mapping: dict, bbox: tuple[float, float, float, flo
     return sorted(out, key=lambda r: (round(r["x"]), round(r["y"]), r["id"]))
 
 
+def cluster(rows: list[dict], radius_m: float) -> list[list[dict]]:
+    """Single-linkage groups of rows within radius_m (deterministic order)."""
+    parent = list(range(len(rows)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    order = sorted(range(len(rows)), key=lambda i: rows[i]["x"])
+    for a_pos, i in enumerate(order):  # sweep along x
+        for j in order[a_pos + 1:]:
+            if rows[j]["x"] - rows[i]["x"] > radius_m:
+                break
+            if math.hypot(rows[i]["x"] - rows[j]["x"], rows[i]["y"] - rows[j]["y"]) <= radius_m:
+                parent[find(i)] = find(j)
+    groups: dict[int, list[dict]] = {}
+    for i in range(len(rows)):
+        groups.setdefault(find(i), []).append(rows[i])
+    return sorted(groups.values(), key=lambda g: (round(g[0]["x"]), round(g[0]["y"]), g[0]["id"]))
+
+
 def generate(register_rows: list[dict], profile: dict, crs: str, seed: int) -> tuple[list[Site], list[Cell]]:
     rng = random.Random(seed)
     src, dst = osr.SpatialReference(), osr.SpatialReference()
@@ -90,19 +115,21 @@ def generate(register_rows: list[dict], profile: dict, crs: str, seed: int) -> t
     sites: list[Site] = []
     cells: list[Cell] = []
     enb = profile["enb_id_start"]
+    # Shared locations: rows with 4G within mast_radius_m of each other (single linkage). Each row is
+    # one operator's installation at its own coordinates; up to len(operators) rows per location get
+    # distinct operators, further rows are treated as extra antennas of operators already there.
     operators = profile["operators"]
-    for row in register_rows:
-        if row["lte"] <= 0:  # only installations with 4G carry LTE cells
-            continue
-        kind = profile["small"] if row["small"] else profile["macro"]
-        lon, lat = to_wgs.TransformPoint(row["x"], row["y"])[:2]
-        n_ops = 1 if row["small"] else min(len(operators), -(-row["lte"] // profile["antennas_per_operator"]))
-        for mnc in sorted(rng.sample(operators, n_ops)):
-            enb = _site_cells(enb, mnc, row, kind, lon, lat, profile, rng, valid_from, sites, cells)
+    lte = [r for r in register_rows if r["lte"] > 0]
+    for group in cluster(lte, float(profile.get("mast_radius_m", 0.0))):
+        ops = rng.sample(operators, len(operators))
+        for row, mnc in zip(group, ops):
+            kind = profile["small"] if row["small"] else profile["macro"]
+            lon, lat = to_wgs.TransformPoint(row["x"], row["y"])[:2]
+            enb = _site_cells(enb, mnc, kind, lon, lat, profile, rng, valid_from, sites, cells)
     return sites, cells
 
 
-def _site_cells(enb: int, mnc: str, row: dict, kind: dict, lon: float, lat: float, profile: dict,
+def _site_cells(enb: int, mnc: str, kind: dict, lon: float, lat: float, profile: dict,
                 rng: random.Random, valid_from: datetime, sites: list, cells: list) -> int:
     """Append one operator's site and its cells; returns the next free eNB id."""
     site = Site(id=f"syn-{mnc}-{enb}", position=Position(lon=round(lon, 7), lat=round(lat, 7)))
@@ -167,10 +194,13 @@ def main() -> None:
         for c in cells:
             p = pos[c.site_id]
             w.writerow([c.id.mcc, c.id.mnc, c.id.eci, p.lon, p.lat, c.azimuth_deg.value, c.arfcn])
+    lte_rows = [r for r in rows if r["lte"] > 0]
+    n_loc = len(cluster(lte_rows, float(profile.get("mast_radius_m", 0.0))))
     per_op = {}
     for c in cells:
         per_op.setdefault(c.id.mnc, set()).add(c.site_id)
-    print(f"{len(rows)} register installations in bbox -> {len(sites)} LTE sites, {len(cells)} cells; "
+    print(f"{len(rows)} register installations in bbox -> {len(lte_rows)} with 4G at {n_loc} locations, {len(sites)} operator sites, "
+          f"{len(cells)} cells; "
           + ", ".join(f"MNC {k}: {len(v)} sites" for k, v in sorted(per_op.items())))
 
 
