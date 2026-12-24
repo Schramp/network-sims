@@ -1,37 +1,59 @@
 # Architecture (high level)
 
-Status: draft, first pass. Describes components and their contracts, not implementations.
+Status: draft, second pass. Describes components and their contracts, not implementations.
+
+## Core design decision: simulation first
+
+In case work the hypothesis locations are usually not known until after the fact, so **no measurements exist for the case area**. The platform therefore computes everything for a case from **simulation plus general statistics**:
+
+- **Simulation**: propagation models and network-behaviour models driven by the cell plan and geodata.
+- **General statistics**: parameters that are *not* tied to one location, learned beforehand from measurement campaigns: propagation bias and shadow-fading σ per environment class and band, spatial correlation distance, cell-selection offsets/hysteresis, LR calibration mappings.
+
+Measurements are used **only offline**, in a separate calibration-and-validation loop that produces and checks those statistics. Validation must hold out whole areas (not random points), because the claim to defend in court is "the model works in places it has never seen measurements from".
+
+```
+            OFFLINE (calibration & validation lane)                    CASE (evaluation lane)
+ measurement campaigns ──► calibration ──► statistics profiles ──┐
+                              ▲                                   ├──► simulator ──► P(cell | x) ──► LR engine ──► LR / LR map
+                              └── validation (spatial hold-out) ◄─┘        ▲                            ▲
+                                                                  cell plan + geodata            CDR evidence + hypotheses
+```
 
 ## Principles
 
 1. **One big component = one container**, talking over a documented API (OpenAPI). No shared code paths between components except the shared contract schemas.
-2. **Drop-in replacements.** Every component has a *role* (e.g. "propagation model"). Several *implementations* may fill a role (e.g. 3GPP closed-form, crc-covlib, Sionna RT). Implementations of one role share the same API and data contracts, so they can be swapped, run side by side and compared against measurements.
-3. **Bulk data by reference, not inline.** APIs exchange small JSON (job specs, IDs, metadata). Rasters, measurement tables and model files live in a shared object store and are passed as URIs.
-4. **Forensic provenance.** Every artefact records which component, which implementation version and which inputs (by content hash) produced it. Same inputs + same versions = same result. Cached by that hash.
-5. **Licence isolation.** GPL or restrictively licensed engines (SPLAT!, Signal-Server, pycraf, …) run only inside their own container behind the API, never linked into platform code.
-6. **Data stays local.** Case data (CDRs, measurements) never leaves the deployment. No external calls at analysis time.
+2. **Drop-in replacements.** Every component has a *role*. Several *implementations* may fill a role (e.g. propagation: 3GPP closed-form, crc-covlib, Sionna RT). Implementations of one role share API and data contracts, so they can be swapped, run side by side and scored in the validation lane.
+3. **Case lane needs no measurements.** Any component in the case lane must work from cell plan, geodata and statistics profiles alone.
+4. **Statistics are versioned artefacts.** A statistics profile records which measurement campaigns, which simulator implementations and which validation results it came from. A case result references the profile it used.
+5. **Bulk data by reference.** APIs exchange small JSON (job specs, IDs, metadata). Rasters, tables and model files live in a shared object store and are passed as URIs.
+6. **Forensic provenance.** Every artefact records component, implementation version, parameters and input hashes. Same inputs + same versions = same result. Cached by that hash.
+7. **Licence isolation.** GPL or restrictively licensed engines run only inside their own container behind the API.
+8. **Data stays local.** Case data and measurement data never leave the deployment.
 
 ## Component map
 
 ```mermaid
 flowchart LR
-    subgraph Inputs
+    subgraph Inputs["Inputs (case lane)"]
         CDB[Cell registry]
-        GEO[Geodata]
-        MEAS[Measurement store]
+        GEO[Geodata + environment classes]
         EVI[Evidence / CDR ingest]
     end
 
-    subgraph Radio model
+    subgraph Sim["Simulator"]
         PROP[Propagation model<br/>mean RSRP per cell]
-        FUS[Radio-map fusion<br/>prediction + measurements]
-        SEL[Serving-cell model<br/>P(cell | x, context)]
-        MOB[Network / mobility simulator<br/>handover, synthetic CDRs]
+        NET[Network-behaviour model<br/>cell selection, handover<br/>→ P(cell | x, context)]
     end
 
-    subgraph Evaluation
+    subgraph Eval["Evaluation"]
         LR[LR engine]
-        VAL[Validation & calibration]
+    end
+
+    subgraph Offline["Calibration & validation lane (offline)"]
+        MEAS[Measurement store]
+        CAL[Calibration]
+        STAT[(Statistics profiles)]
+        VAL[Validation]
     end
 
     subgraph Platform
@@ -39,78 +61,104 @@ flowchart LR
         OBJ[(Object store)]
         TILE[Raster / tile server]
         CASE[Case & audit store]
-        UI[Web UI<br/>map, hypotheses, LR]
+        UI[Web UI]
     end
 
     CDB --> PROP
     GEO --> PROP
-    PROP --> FUS
-    MEAS --> FUS
-    FUS --> SEL
-    CDB --> SEL
-    MEAS --> SEL
-    SEL --> LR
+    PROP --> NET
+    CDB --> NET
+    STAT --> PROP
+    STAT --> NET
+    STAT --> LR
+    NET --> LR
     EVI --> LR
-    SEL --> MOB
-    MOB --> VAL
+
+    MEAS --> CAL
+    PROP --> CAL
+    NET --> CAL
+    CAL --> STAT
     MEAS --> VAL
+    NET --> VAL
     LR --> VAL
+    STAT --> VAL
+
     UI --> ORC
     ORC --> CASE
-    ORC -.jobs.-> PROP & FUS & SEL & MOB & LR & VAL
-    PROP & FUS & SEL & LR --> OBJ
+    ORC -.jobs.-> PROP & NET & LR & CAL & VAL
+    PROP & NET & LR --> OBJ
     OBJ --> TILE --> UI
 ```
 
 ## Components
 
-| # | Role | Responsibility | Main input → output | Candidate implementations (drop-ins) |
-|---|---|---|---|---|
-| 1 | **Cell registry** | Time-versioned cell plan: site, sector, cell ID (ECI/NCI), technology, band/EARFCN, azimuth, tilt, height, power, antenna pattern, validity period | importers → `Cell[]` query by bbox/time/operator | Operator-supplied cell data; Antenneregister + measurement-inferred sectors; OpenCelliD (test only); synthetic |
-| 2 | **Geodata** | Terrain, surface, clutter and building layers on demand for a grid | grid spec → DEM/DSM/clutter/buildings | AHN + 3D BAG + WorldCover (NL); Copernicus DEM/SRTM; flat earth (tests) |
-| 3 | **Propagation model** | Predicted mean RSRP (and model uncertainty σ) per cell per grid pixel | `Cell` + grid + geodata → RSRP raster(s) | 3GPP 38.901 / COST-231 Hata closed-form; crc-covlib (P.1812, Ext-Hata, P.2108); SPLAT!/Signal-Server (ITM); Sionna RT (ray tracing, GPU); ML surrogate |
-| 4 | **Measurement store** | Ingest and normalise drive-test / survey data | raw logs → `Measurement` table (GPS, cell, RSRP/RSRQ/TA, serving flag, neighbours) | Network Survey importer; NFI Cellscanner importer; commercial scanner formats |
-| 5 | **Radio-map fusion** | Correct predicted RSRP with measurements; estimate shadow-fading σ and spatial correlation | RSRP rasters + measurements → corrected mean + σ + correlation params | Pass-through (prediction only); kriging / Gaussian process on residuals; ML correction |
-| 6 | **Serving-cell model** | P(serving cell = c \| phone at x, context), context = technology, idle/connected, event type, time | radio map (+ cell plan, measurements) → probability rasters per cell | Strongest-server + correlated shadowing (Monte Carlo); signal dominance (mobloc-style); empirical geometry classifier (NFI cellsite-style); RSRP-feature classifier; 3GPP rule-based selection (priorities, offsets, hysteresis) |
-| 7 | **Network / mobility simulator** | Dynamic behaviour over time: movement, reselection, handover, CDR generation. Used for dependence modelling and for synthetic ground truth | trajectory + serving model → synthetic CDR sequences | Simple Markov/hysteresis estimator; 3GPP event-based (A3, reselection) simulator; ns-3 LENA wrapper (research) |
-| 8 | **Evidence / CDR ingest** | Parse and normalise CDRs, resolve cell IDs against the registry at event time | operator CDR files → `Evidence` (events with cell, time, type) | Per-operator / per-format parsers |
-| 9 | **LR engine** | Compute P(E \| H) for hypotheses and the LR; LR maps; dependence between records; bounded LRs | `Evidence` + serving model + hypotheses → LR value / LR raster + report data | Independent-records baseline; shadowing-integrated (handles same-place dependence); trajectory-aware (uses simulator) |
-| 10 | **Validation & calibration** | Measure LR system performance on held-out ground truth; produce calibration mappings | synthetic CDRs from held-out measurements → Cllr, ECE, Tippett, calibrator | Built on NFI `lir` (single implementation, versioned) |
-| 11 | **Orchestrator / API gateway** | Single entry point; job queue; dependency graph between jobs; cache by content hash; provenance records | UI/API calls → jobs on components | One implementation |
-| 12 | **Object store** | Rasters (Float32 COG), tables (Parquet), models | — | MinIO (S3 API) or plain volume |
-| 13 | **Raster / tile server** | Serve COGs to the browser (range requests) | COG URIs → tiles/bytes | Static file server; TiTiler |
-| 14 | **Case & audit store** | Cases, hypotheses, evidence sets, results, who/when/what | — | PostgreSQL (+ PostGIS) |
-| 15 | **Web UI** | Map of coverage, serving probabilities, LR maps; define hypotheses; compare implementations; export report | REST to orchestrator, COGs from tile server | OpenLayers (WebGL tiles, RD New) |
+### Case lane
 
-## Shared contracts (the part that makes drop-ins possible)
+| # | Role | Responsibility | Input → output | Candidate implementations (drop-ins) |
+|---|---|---|---|---|
+| 1 | **Cell registry** | Time-versioned cell plan: site, sector, cell ID (ECI/NCI), technology, band, azimuth, tilt, height, power, antenna pattern, validity period | importers → `Cell[]` by bbox/time/operator | Operator-supplied cell data (normal case work); Antenneregister + inferred sectors; synthetic |
+| 2 | **Geodata** | Terrain, surface, clutter, buildings, and an **environment class** per pixel (dense urban / urban / suburban / rural / water …), the key that general statistics are indexed by | grid spec → layers + class raster | AHN + 3D BAG + WorldCover (NL); Copernicus DEM; flat earth (tests) |
+| 3 | **Propagation model** | Predicted mean RSRP per cell per pixel, bias-corrected and with σ taken from the statistics profile | `Cell` + grid + geodata + profile → RSRP mean + σ rasters | 3GPP 38.901 / COST-231 Hata closed-form; crc-covlib; SPLAT!/Signal-Server; Sionna RT; ML surrogate |
+| 4 | **Network-behaviour model** | Turns the RSRP field into P(serving cell = c \| x, context). Context: technology, idle/connected, event type. Models correlated shadowing, layer priorities, offsets, hysteresis; optionally simulates movement and handover over time | RSRP mean + σ + profile → probability rasters per cell (static), or synthetic event sequences (dynamic) | Strongest-server + correlated shadowing (Monte Carlo); signal dominance (mobloc-style); 3GPP rule-based selection/handover; geometry classifier (NFI cellsite-style, trained offline on many areas) |
+| 5 | **Evidence / CDR ingest** | Parse CDRs, resolve cell IDs against the registry at event time | operator CDR files → `Evidence` | Per-operator / per-format parsers |
+| 6 | **LR engine** | P(E \| H) and LR for hypotheses; LR maps; dependence between records; calibration mapping and bounds from the profile | `Evidence` + serving probabilities + hypotheses + profile → LR / LR raster | Independent-records baseline; shadowing-integrated (same-place dependence); trajectory-aware (uses dynamic network model) |
+
+### Calibration & validation lane (offline)
+
+| # | Role | Responsibility | Input → output | Candidate implementations |
+|---|---|---|---|---|
+| 7 | **Measurement store** | Ingest and normalise drive-test / survey data, tag with environment class | raw logs → `Measurement` table | Network Survey importer; Cellscanner importer; scanner formats |
+| 8 | **Calibration** | Compare simulation with measurements; fit general (location-independent) parameters per environment class, band, technology, operator | measurements + simulator outputs → **statistics profile** | Per-class bias/σ regression; spatial-correlation (variogram) fit; selection-parameter fit (offsets, hysteresis) from serving flags; LR calibrator (via `lir`) |
+| 9 | **Statistics profiles** | Versioned store of profiles; a profile is valid for a given simulator implementation + version | — | Files in object store + index in case store |
+| 10 | **Validation** | Score simulator + profile + LR engine combinations on **spatially held-out** areas: synthetic CDRs sampled from held-out measurements with known true location → LR → Cllr, ECE, Tippett; also RSRP error and serving-cell accuracy per class | → validation report attached to profile | Built on NFI `lir` |
+
+### Platform
+
+| # | Role | Implementation |
+|---|---|---|
+| 11 | Orchestrator / API gateway: entry point, job queue, job graph, cache by content hash, provenance | one |
+| 12 | Object store: rasters (Float32 COG), tables (Parquet), models, profiles | MinIO (S3 API) or volume |
+| 13 | Raster / tile server | static file server or TiTiler |
+| 14 | Case & audit store: cases, hypotheses, evidence, results, profile refs, audit log | PostgreSQL + PostGIS |
+| 15 | Web UI: coverage, serving probabilities, LR / LR map, hypotheses, implementation comparison, report export | OpenLayers |
+
+## What the measurements calibrate (examples)
+
+| Statistic | Measured from | Used by |
+|---|---|---|
+| Propagation bias and σ per environment class × band | RSRP of serving **and neighbour** cells vs simulated RSRP | Propagation model |
+| Shadowing correlation distance (and cross-site correlation) | Spatial variogram of RSRP residuals | Network-behaviour model, LR engine (dependence) |
+| Cell-selection parameters (layer priority, offsets, hysteresis) | Serving flag vs RSRP of all visible cells | Network-behaviour model |
+| Timing-advance error model | TA vs GPS distance to site | LR engine (when CDRs carry TA) |
+| LR calibration mapping and bounds | Validation runs | LR engine |
+
+Known gap to handle explicitly: survey apps log the cell the handset camps on or uses, while CDRs record network events. The difference (idle vs connected mode, event types) is modelled in the network-behaviour component and must be a documented assumption until validated.
+
+## Shared contracts
 
 Defined once in a `contracts/` package (JSON Schema / OpenAPI), versioned:
 
-- **GridSpec**: CRS (default EPSG:28992), origin, pixel size, width/height. Every raster component accepts and returns this.
-- **Cell**: cell identity (MCC, MNC, ECI/NCI, PCI, EARFCN/ARFCN), site position, height, azimuth, tilt, pattern ref, power, technology, validity interval.
-- **Raster artefact**: URI to Float32 COG + GridSpec + band meaning (e.g. RSRP dBm, σ dB, probability, log10 LR) + provenance.
-- **Measurement**: time, position + accuracy, device, cell identity, RSRP/RSRQ/SNR/TA, serving flag.
-- **Evidence**: list of events (time, cell identity, event type, source).
-- **Hypothesis**: point, polygon, or prior raster over the grid, with time window. "LR map" mode is a separate request type, flagged investigative.
-- **Provenance**: component role, implementation name + version, parameters, input hashes, output hash, timestamp.
+- **GridSpec**: CRS (default EPSG:28992), origin, pixel size, width/height.
+- **Cell**: identity (MCC, MNC, ECI/NCI, PCI, ARFCN), position, height, azimuth, tilt, pattern ref, power, technology, validity interval.
+- **Raster artefact**: COG URI + GridSpec + band meaning (RSRP dBm, σ dB, probability, log10 LR) + provenance.
+- **StatisticsProfile**: parameter sets keyed by environment class × band × technology (× operator), simulator implementation + version it is valid for, source campaigns, validation report ref.
+- **Measurement**: time, position + accuracy, device, cell identity, RSRP/RSRQ/SNR/TA, serving flag, environment class.
+- **Evidence**: events (time, cell identity, event type, source).
+- **Hypothesis**: point, polygon, or prior raster, with time window. LR-map mode is a separate request type, flagged investigative.
+- **Provenance**: role, implementation + version, parameters, input hashes, output hash, timestamp.
 
-Every component container exposes the same management endpoints:
-
-- `GET /info`: role, implementation, version, contract version, capabilities (e.g. supports σ output, supports 5G, needs GPU).
-- `POST /jobs`: start a job with a role-specific spec → job ID.
-- `GET /jobs/{id}`: status, progress, output artefact refs, provenance.
-- `GET /health`.
+Every component container exposes: `GET /info` (role, implementation, version, contract version, capabilities), `POST /jobs`, `GET /jobs/{id}`, `GET /health`.
 
 ## Main flows
 
-1. **Build radio model** (per area, per operator, per cell-plan date): cell registry → propagation → fusion → serving-cell model → probability rasters stored and cached.
-2. **Evaluate case**: CDR ingest → evidence; user defines H1/H2 (or LR map) in UI → LR engine reads cached serving-probability rasters → LR / LR map → UI and case store.
-3. **Validate**: measurement store splits held-out data → mobility simulator / sampler makes synthetic CDRs with known true location → LR engine → validation computes Cllr, ECE, Tippett per implementation combination. This is also how drop-ins are compared.
+1. **Calibrate** (offline, periodic): measurement campaigns → simulate same cells and positions → calibration fits profile → validation on held-out areas → profile published with its report.
+2. **Simulate case area**: cell registry (case date, operator) + geodata → propagation (with profile) → network-behaviour model → serving-probability rasters, cached.
+3. **Evaluate case**: CDR ingest → evidence; H1/H2 (or LR map) in UI → LR engine → LR / LR map, stored with references to profile and simulator versions.
 
 ## Phasing (proposal)
 
-1. **Contracts + skeleton**: contracts package, orchestrator stub, object store, one trivial implementation per role (synthetic cells, flat-earth closed-form propagation), docker-compose.
-2. **Measurement-driven baseline**: Network Survey importer; empirical geometry serving model (NFI cellsite-style); independent-records LR engine; validation with `lir`. Gives a first Cllr without any propagation engine.
-3. **Physics**: crc-covlib propagation, fusion with measurements, shadowing-based serving model; compare against baseline on Cllr.
-4. **Web UI**: map, hypotheses, LR / LR map, implementation comparison.
-5. **Dynamics and 5G**: network/mobility simulator, dependence and trajectories, NR cells.
+1. **Contracts + skeleton**: contracts package, orchestrator stub, object store, trivial implementation per role (synthetic cells, closed-form propagation, strongest-server selection), docker-compose.
+2. **First calibrated simulator**: Network Survey importer, environment classes from WorldCover/3D BAG, closed-form propagation, calibration of bias/σ/correlation, strongest-server + shadowing network model, independent-records LR engine, validation on held-out areas → first Cllr.
+3. **Better physics**: crc-covlib (and others) as drop-ins; each scored in the validation lane against the baseline.
+4. **Web UI**: map, hypotheses, LR / LR map, comparison of implementations.
+5. **Dynamics and 5G**: dynamic network model (movement, handover), dependence across records, NR cells.

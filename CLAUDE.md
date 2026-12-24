@@ -16,6 +16,10 @@ Interactive website that shows radio (LTE/5G coverage) simulations on a map. The
   2. **LR map**: H1 = location where the likelihood (prob per m²) of E is highest; H2 = a variable location swept over the map. Output: an LR value per map cell.
 - The core model needed is **P(serving cell = c | phone at x)** for every cell c and map position x, derived from the radio simulation (cell site positions, antenna azimuth/tilt/height, frequency band, power, propagation/path-loss and shadow fading, cell-selection behaviour).
 
+## Design decision: simulation first
+
+Case work runs on **simulation plus general statistics** only, because measurements of the case area normally do not exist (hypothesis locations are known only afterwards). Measurement data is used offline to calibrate location-independent statistics (bias/σ per environment class, shadowing correlation, cell-selection parameters, LR calibration) and to validate on spatially held-out areas. See `docs/architecture.md` (one container per component, drop-in implementations per role, shared `contracts/`).
+
 ## Domain caveats to respect in the code
 
 - In LR-map mode H1 is chosen *from the evidence* (the maximum-likelihood point), so every LR is ≥ 1 by construction. It is a relative-likelihood surface, not an LR between hypotheses defined before seeing the evidence. Keep the two modes distinct in UI and reporting.
