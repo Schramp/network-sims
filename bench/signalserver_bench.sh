@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Benchmark Signal-Server (W3AXL fork, GPL-2.0) with AHN 5 m terrain in LIDAR mode on a worker.
+# Benchmark Signal-Server (Schramp fork of W3AXL, GPL-2.0) with AHN 5 m terrain in LIDAR mode on a worker.
 # Usage: signalserver_bench.sh <ahn_utm_geotiff>
 set -euo pipefail
 DEM=${1:-/work/ahn5_ypenburg/ahn_dtm_5m_utm31.tif}
@@ -7,7 +7,9 @@ LAT=${SITE_LAT:-52.0454} LON=${SITE_LON:-4.3584} R=${RADIUS_KM:-5}
 export DEBIAN_FRONTEND=noninteractive
 apt-get -qq install -y g++ cmake libbz2-dev zlib1g-dev libspdlog-dev imagemagick gdal-bin >/dev/null
 cd /work
-[ -d Signal-Server ] || git clone -q --depth 1 https://github.com/W3AXL/Signal-Server.git
+# Schramp fork = W3AXL + ITM/ITWOM Release fix (W3AXL#5). Switch back to W3AXL once that is merged.
+SS_REPO=${SS_REPO:-https://github.com/Schramp/Signal-Server.git}
+[ -d Signal-Server ] || git clone -q --depth 1 "$SS_REPO"
 if [ ! -x Signal-Server/build/signalserver ]; then
   mkdir -p Signal-Server/build && (cd Signal-Server/build && cmake -DCMAKE_BUILD_TYPE=Release ../src >/dev/null && make -s -j"$(nproc)" >/dev/null)
 fi
