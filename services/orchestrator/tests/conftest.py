@@ -13,7 +13,7 @@ def make_queue(**kw) -> Queue:
     q = Queue(DSN, **kw)
     q.init_schema()
     with q.pool.connection() as c:
-        c.execute("TRUNCATE job")
+        c.execute("TRUNCATE job, area_job, area, implementation")
     return q
 
 

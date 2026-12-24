@@ -22,6 +22,7 @@ services:
     environment:
       DATABASE_URL: postgresql://networksims:${POSTGRES_PASSWORD}@postgres:5432/networksims
       ORCH_WORKER_TOKEN: ${ORCH_WORKER_TOKEN:?set ORCH_WORKER_TOKEN in deploy/.env}
+      GEODATA_URL: http://geodata:8000
     depends_on:
       postgres:
         condition: service_healthy

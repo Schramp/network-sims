@@ -180,9 +180,20 @@ class Runner:
         r = self.orch.post("/queue/claim", json=req.model_dump(mode="json")).raise_for_status()
         return [Lease.model_validate(x) for x in r.json()]
 
+    def register(self) -> None:
+        """Tell the orchestrator what this adapter is (terrain inputs, options): needed to plan areas."""
+        self.orch.post("/registry", json=self.info.model_dump(mode="json")).raise_for_status()
+
     def run_forever(self) -> None:
         log.info("runner %s: %s %s, %d slots", self.worker_id, self.info.implementation, self.info.version, self.slots)
+        last_reg = 0.0
         while not self.stop.is_set():
+            if time.monotonic() - last_reg > 600:
+                try:
+                    self.register()
+                    last_reg = time.monotonic()
+                except httpx.HTTPError as e:
+                    log.warning("register failed: %s", e)
             with self._lock:
                 free = self.slots - self._active
             leases = []

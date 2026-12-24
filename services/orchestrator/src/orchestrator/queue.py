@@ -192,3 +192,78 @@ class Queue:
                 (self.max_attempts, self.max_attempts, Jsonb(err.model_dump(mode="json"))),
             ).fetchall()
         return len(rows)
+
+
+# --- implementation registry and areas (methods added to Queue) ---------------------
+
+
+def _register(self, info) -> None:
+    with self.pool.connection() as c:
+        c.execute(
+            """INSERT INTO implementation (implementation, version, info, last_seen) VALUES (%s, %s, %s, now())
+               ON CONFLICT (implementation, version) DO UPDATE SET info = EXCLUDED.info, last_seen = now()""",
+            (info.implementation, info.version, Jsonb(info.model_dump(mode="json"))),
+        )
+
+
+def _implementation(self, implementation: str, version: str | None = None):
+    from ns_contracts import ComponentInfo
+
+    with self.pool.connection() as c:
+        if version:
+            row = c.execute("SELECT info FROM implementation WHERE implementation=%s AND version=%s",
+                            (implementation, version)).fetchone()
+        else:
+            row = c.execute("SELECT info FROM implementation WHERE implementation=%s ORDER BY last_seen DESC LIMIT 1",
+                            (implementation,)).fetchone()
+    return ComponentInfo.model_validate(row["info"]) if row else None
+
+
+def _implementations(self) -> list[dict]:
+    with self.pool.connection() as c:
+        return c.execute("SELECT implementation, version, last_seen FROM implementation ORDER BY last_seen DESC").fetchall()
+
+
+def _create_area(self, request, plan) -> dict:
+    """Store the area and queue its jobs (idempotent: same request -> same area and job ids)."""
+    states = [self.submit(plan.implementation, plan.version, j.request) for j in plan.jobs]
+    with self.pool.connection() as c:
+        c.execute(
+            "INSERT INTO area (area_id, name, request, plan) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
+            (plan.area_id, request.name, Jsonb(request.model_dump(mode="json")), Jsonb(plan.summary())),
+        )
+        with c.cursor() as cur:
+            cur.executemany(
+                """INSERT INTO area_job (area_id, job_id, source, cells) VALUES (%s, %s, %s, %s)
+                   ON CONFLICT DO NOTHING""",
+                [(plan.area_id, s.job_id, Jsonb(j.source), Jsonb([x.model_dump(mode="json") for x in j.cells]))
+                 for s, j in zip(states, plan.jobs)],
+            )
+    return self.area_status(plan.area_id)
+
+
+def _area_status(self, area_id: str) -> dict | None:
+    with self.pool.connection() as c:
+        a = c.execute("SELECT area_id, name, plan, created_at FROM area WHERE area_id=%s", (area_id,)).fetchone()
+        if a is None:
+            return None
+        rows = c.execute(
+            """SELECT j.status, count(*) AS n FROM area_job aj JOIN job j USING (job_id)
+               WHERE aj.area_id=%s GROUP BY j.status""", (area_id,)).fetchall()
+    return {**a, "jobs": {r["status"]: r["n"] for r in rows}}
+
+
+def _area_manifest(self, area_id: str) -> list[dict]:
+    with self.pool.connection() as c:
+        return c.execute(
+            """SELECT aj.job_id, aj.source, aj.cells, j.status, j.result, j.error
+               FROM area_job aj JOIN job j USING (job_id) WHERE aj.area_id=%s ORDER BY aj.job_id""",
+            (area_id,)).fetchall()
+
+
+Queue.register = _register
+Queue.implementation = _implementation
+Queue.implementations = _implementations
+Queue.create_area = _create_area
+Queue.area_status = _area_status
+Queue.area_manifest = _area_manifest

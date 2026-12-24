@@ -27,6 +27,7 @@ from ns_contracts import (
 )
 
 from . import __version__
+from .areas import AreaRequest, HttpGeodata, plan_area
 from .queue import Queue
 
 log = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ class Submission(BaseModel):
     request: JobRequest
 
 
-def create_app(queue: Queue | None = None, sweep_seconds: float | None = None) -> FastAPI:
+def create_app(queue: Queue | None = None, sweep_seconds: float | None = None, geodata=None) -> FastAPI:
     token = os.environ.get("ORCH_WORKER_TOKEN") or None
     sweep_every = sweep_seconds if sweep_seconds is not None else float(os.environ.get("ORCH_SWEEP_SECONDS", "30"))
     stop = threading.Event()
@@ -114,7 +115,44 @@ def create_app(queue: Queue | None = None, sweep_seconds: float | None = None) -
             raise HTTPException(404, "unknown job")
         return st
 
+    # --- areas ---------------------------------------------------------------
+
+    geo = geodata or HttpGeodata(os.environ.get("GEODATA_URL", "http://geodata:8000"))
+
+    @app.post("/areas", status_code=202)
+    def create_area(req: AreaRequest) -> dict:
+        info_ = q().implementation(req.implementation, req.version)
+        if info_ is None:
+            raise HTTPException(422, f"implementation {req.implementation} {req.version or ''} not registered by any runner")
+        try:
+            plan = plan_area(req, info_, geo.select, geo.tool_versions())
+        except (ValueError, NotImplementedError) as e:
+            raise HTTPException(422, str(e))
+        status = q().create_area(req, plan)
+        return {**status, "plan": plan.summary()}
+
+    @app.get("/areas/{area_id}")
+    def get_area(area_id: str) -> dict:
+        st = q().area_status(area_id)
+        if st is None:
+            raise HTTPException(404, "unknown area")
+        return st
+
+    @app.get("/areas/{area_id}/manifest")
+    def area_manifest(area_id: str) -> list[dict]:
+        if q().area_status(area_id) is None:
+            raise HTTPException(404, "unknown area")
+        return q().area_manifest(area_id)
+
+    @app.get("/registry")
+    def registry() -> list[dict]:
+        return q().implementations()
+
     # --- workers -------------------------------------------------------------
+
+    @app.post("/registry", status_code=204, dependencies=[Depends(worker_auth)])
+    def register(info_: ComponentInfo) -> None:
+        q().register(info_)
 
     @app.post("/queue/claim", response_model=list[Lease], dependencies=[Depends(worker_auth)])
     def claim(req: ClaimRequest) -> list[Lease]:

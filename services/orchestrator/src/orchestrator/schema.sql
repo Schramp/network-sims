@@ -25,3 +25,30 @@ CREATE INDEX IF NOT EXISTS job_claim ON job (type, implementation, version, prio
 CREATE INDEX IF NOT EXISTS job_lease ON job (lease_expires) WHERE status = 'running';
 
 INSERT INTO schema_version (version) VALUES (1) ON CONFLICT DO NOTHING;
+
+-- v2: implementation registry (runners report their adapter's /info) and area simulations.
+CREATE TABLE IF NOT EXISTS implementation (
+  implementation text NOT NULL,
+  version        text NOT NULL,
+  info           jsonb NOT NULL,                 -- ComponentInfo
+  last_seen      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (implementation, version)
+);
+
+CREATE TABLE IF NOT EXISTS area (
+  area_id    text PRIMARY KEY,                   -- sha256 of the canonical area request
+  name       text NOT NULL,
+  request    jsonb NOT NULL,                     -- AreaRequest
+  plan       jsonb NOT NULL,                     -- dataset, analysis CRS, grid, implementation
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS area_job (
+  area_id    text NOT NULL REFERENCES area (area_id),
+  job_id     text NOT NULL,
+  source     jsonb NOT NULL,                     -- site id, x/y in analysis CRS, height, frequency
+  cells      jsonb NOT NULL,                     -- Cell[] served by this radio source
+  PRIMARY KEY (area_id, job_id)
+);
+
+INSERT INTO schema_version (version) VALUES (2) ON CONFLICT DO NOTHING;
