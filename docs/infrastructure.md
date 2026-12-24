@@ -52,7 +52,7 @@ infra/scripts/worker.sh up [size] [image]   # default s-1vcpu-1gb / ubuntu-24-04
 infra/scripts/worker.sh ssh [cmd...]
 infra/scripts/worker.sh status
 infra/scripts/worker.sh down
-infra/scripts/worker.sh watchdog            # for cron: deletes network-sims droplets older than their TTL tag
+infra/scripts/worker.sh watchdog            # cron every 15 min on the control host: deletes network-sims droplets older than their TTL tag
 ```
 
 Test 2026-12-24 (s-1vcpu-1gb, ams3): created in ~35 s, cloud-init + Docker ready, `hello-world` ran, SSH closed from outside the control host, destroyed with nothing left behind.
