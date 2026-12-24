@@ -33,6 +33,7 @@ One Bayesian model ties both together. The simulated RSRP field per cell is a Ga
 |---|---|
 | 2026-12-24 | Simulation first: simulation + general statistics form the prior; measurements calibrate offline and, when present, update the prior in case work. |
 | 2026-12-24 | Component APIs: **REST + JSON** (OpenAPI per component), async job pattern for long work. |
+| 2026-12-24 | Propagation: **no own simulator**; integrate existing ones, one container each, behind one adapter contract. Shortlist and ensemble design in `docs/components/propagation.md`. |
 | 2026-12-24 | Deployment: **docker-compose** for now. Keep components stateless and configured via environment so a later move to Kubernetes stays possible. |
 
 ## Principles
@@ -58,7 +59,7 @@ flowchart LR
 
     subgraph Sim["Simulator"]
         PROP[Propagation model<br/>mean RSRP per cell]
-        UPD[Radio-map update<br/>prior + case measurements<br/>→ posterior mean + σ]
+        UPD[Radio-map fusion<br/>N simulator outputs + optional case measurements<br/>→ posterior mean + σ]
         NET[Network-behaviour model<br/>cell selection, handover<br/>→ P(cell | x, context)]
     end
 
@@ -118,8 +119,8 @@ flowchart LR
 |---|---|---|---|---|
 | 1 | **Cell registry** | Time-versioned cell plan: site, sector, cell ID (ECI/NCI), technology, band, azimuth, tilt, height, power, antenna pattern, validity period | importers → `Cell[]` by bbox/time/operator | Operator-supplied cell data (normal case work); Antenneregister + inferred sectors; synthetic |
 | 2 | **Geodata** | Terrain, surface, clutter, buildings, and an **environment class** per pixel (dense urban / urban / suburban / rural / water …), the key that general statistics are indexed by | grid spec → layers + class raster | AHN + 3D BAG + WorldCover (NL); Copernicus DEM; flat earth (tests) |
-| 3 | **Propagation model** | Predicted mean RSRP per cell per pixel, bias-corrected and with σ taken from the statistics profile | `Cell` + grid + geodata + profile → RSRP mean + σ rasters | 3GPP 38.901 / COST-231 Hata closed-form; crc-covlib; SPLAT!/Signal-Server; Sionna RT; ML surrogate |
-| 3b | **Radio-map update** | Bayesian update of the simulated RSRP field with case measurements, when present. Without measurements: pass-through (posterior = prior). Corrects for device offset between measuring handset and suspect handset (from profile) | RSRP prior (mean + σ) + profile + optional `Measurement[]` → posterior mean + σ rasters | Pass-through; constant shift per cell (bias only); GP / kriging on residuals (linear-Gaussian, uses profile covariance); hierarchical Bayesian model / Bayesian network (e.g. PyMC) jointly over propagation and selection parameters |
+| 3 | **Propagation model** | Existing simulators wrapped by adapters; predicted path loss or RSRP per cell per pixel. Several may run per case. Details: `docs/components/propagation.md` | `Cell` + grid + geodata → path loss / RSRP raster (+ optional σ) | crc-covlib; Sionna / Sionna RT; Quadriga-Lib; SPLAT!; Signal-Server; ns-3 + 5G-LENA |
+| 3b | **Radio-map fusion** | Bayesian combination of one or more bias-corrected simulator outputs (ensemble, with between-simulator error covariance from the profile) and, when present, case measurements. One simulator and no measurements: pass-through (posterior = prior). Corrects for device offset between measuring handset and suspect handset (from profile) | RSRP prior (mean + σ) + profile + optional `Measurement[]` → posterior mean + σ rasters | Pass-through; constant shift per cell (bias only); GP / kriging on residuals (linear-Gaussian, uses profile covariance); hierarchical Bayesian model / Bayesian network (e.g. PyMC) jointly over propagation and selection parameters |
 | 4 | **Network-behaviour model** | Turns the RSRP field into P(serving cell = c \| x, context). Context: technology, idle/connected, event type. Models correlated shadowing, layer priorities, offsets, hysteresis; optionally simulates movement and handover over time | RSRP mean + σ + profile → probability rasters per cell (static), or synthetic event sequences (dynamic) | Strongest-server + correlated shadowing (Monte Carlo); signal dominance (mobloc-style); 3GPP rule-based selection/handover; geometry classifier (NFI cellsite-style, trained offline on many areas) |
 | 5 | **Evidence / CDR ingest** | Parse CDRs, resolve cell IDs against the registry at event time | operator CDR files → `Evidence` | Per-operator / per-format parsers |
 | 6 | **LR engine** | P(E \| H) and LR for hypotheses; LR maps; dependence between records; calibration mapping and bounds from the profile | `Evidence` + serving probabilities + hypotheses + profile → LR / LR raster | Independent-records baseline; shadowing-integrated (same-place dependence); trajectory-aware (uses dynamic network model) |
