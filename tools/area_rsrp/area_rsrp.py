@@ -56,8 +56,11 @@ def cell_key(c: Cell) -> str:
     return f"{c.id.mcc}-{c.id.mnc}-{c.id.eci}"
 
 
-def colour(i: int) -> tuple[int, int, int]:
-    """Distinct colours for consecutive indexes (golden-ratio hue walk)."""
+def colour(key: str) -> tuple[int, int, int]:
+    """Colour of a cell derived from its key: the same cell has the same colour in every area."""
+    import hashlib
+
+    i = int(hashlib.sha256(key.encode()).hexdigest()[:8], 16)
     h = (i * 0.618033988749895) % 1.0
     s = 0.65 + 0.35 * ((i * 7) % 3) / 2
     v = 0.95 - 0.25 * ((i * 5) % 2)
@@ -136,7 +139,7 @@ def run(orchestrator: str, area_id: str, out: Path, rx_height_m: float = 1.5) ->
                 "site_id": c.site_id, "arfcn": c.arfcn, "frequency_mhz": c.frequency_mhz,
                 "azimuth_deg": c.azimuth_deg.value, "tilt_deg": c.tilt_deg.value,
                 "height_agl_m": c.height_agl_m.value, "rs_power_dbm": c.rs_power_dbm.value,
-                "colour": "#%02x%02x%02x" % colour(index), "job_id": entry["job_id"],
+                "colour": "#%02x%02x%02x" % colour(cell_key(c)), "job_id": entry["job_id"],
                 "x": src["x"], "y": src["y"],
             })
             composites.setdefault(c.id.mnc, Composite(grid)).add(r, index, row, col)

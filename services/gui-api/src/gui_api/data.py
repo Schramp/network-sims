@@ -9,6 +9,7 @@ needs a new simulation.
 from __future__ import annotations
 
 import colorsys
+import hashlib
 import threading
 import time
 from collections import OrderedDict
@@ -54,8 +55,10 @@ class Source:
     cells: list[int] = field(default_factory=list)
 
 
-def colour(i: int) -> str:
-    """Distinct colours for consecutive indexes (same scheme as tools/area_rsrp)."""
+def colour(key: str) -> str:
+    """Colour of a cell, derived from its key: the same cell has the same colour in every area and
+    view (same scheme as tools/area_rsrp)."""
+    i = int(hashlib.sha256(key.encode()).hexdigest()[:8], 16)
     h = (i * 0.618033988749895) % 1.0
     s = 0.65 + 0.35 * ((i * 7) % 3) / 2
     v = 0.95 - 0.25 * ((i * 5) % 2)
@@ -97,7 +100,7 @@ class Area:
                 self.cells.append(CellInfo(
                     index=i, key=f"{c.id.mcc}-{c.id.mnc}-{c.id.eci}", mnc=c.id.mnc, cell=c,
                     antenna=Antenna.from_cell(c), source=s.job_id, x=src["x"], y=src["y"],
-                    lon=lon, lat=lat, colour=colour(i)))
+                    lon=lon, lat=lat, colour=colour(f"{c.id.mcc}-{c.id.mnc}-{c.id.eci}")))
                 s.cells.append(i)
         self.by_key = {c.key: c for c in self.cells}
         self.operators = sorted({c.mnc for c in self.cells})
