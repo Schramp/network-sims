@@ -57,6 +57,15 @@ services:
       - results:/data/results
     depends_on: [orchestrator, geodata, prop-crc-covlib]
 
+  # Development map viewer: static files from the results volume, localhost only (reach it via an
+  # SSH tunnel). The public GUI will sit behind Caddy + oauth2-proxy instead.
+  viewer:
+    image: nginx:1.27-alpine
+    volumes:
+      - results:/usr/share/nginx/html/results:ro
+    ports:
+      - "127.0.0.1:8080:80"
+
 volumes:
   pgdata:
   geostore:

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>network-sims area viewer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  html, body, #map { margin: 0; height: 100%; font: 13px/1.4 system-ui, sans-serif; }
+  #panel { position: absolute; top: 10px; left: 10px; width: 290px; background: #fffffff0; padding: 10px 12px;
+           border-radius: 6px; box-shadow: 0 1px 4px #0004; }
+  #panel h1 { font-size: 15px; margin: 0 0 4px; }
+  #panel .note { color: #8a4b00; font-size: 12px; margin: 4px 0 8px; }
+  #panel label { display: block; margin: 4px 0; }
+  #info { margin-top: 8px; border-top: 1px solid #ddd; padding-top: 6px; min-height: 40px; }
+  #info table { border-collapse: collapse; }
+  #info td { padding: 0 6px 0 0; vertical-align: top; }
+  #legend { margin-top: 6px; height: 10px; border-radius: 2px; }
+  #legend-labels { display: flex; justify-content: space-between; font-size: 11px; color: #555; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+  <h1 id="title">Area</h1>
+  <div class="note">Synthetic cell list. Strongest cell per operator from simulated RSRP:
+    not yet P(serving cell | location) and not an LR.</div>
+  <label>Operator (MNC) <select id="op"></select></label>
+  <label><input type="radio" name="layer" value="server" checked> Strongest cell</label>
+  <label><input type="radio" name="layer" value="rsrp"> Strongest RSRP</label>
+  <label><input type="radio" name="layer" value="none"> No overlay</label>
+  <label>Opacity <input type="range" id="opacity" min="0" max="1" step="0.05" value="0.7"></label>
+  <label><input type="checkbox" id="sectors" checked> Sector azimuths</label>
+  <div id="legend-wrap" style="display:none">
+    <div id="legend"></div>
+    <div id="legend-labels"><span>-130</span><span>-105</span><span>-85</span><span>-60 dBm</span></div>
+  </div>
+  <div id="info">Click the map for the strongest cell there.</div>
+</div>
+<script>
+const R = 6378137;
+const STOPS = [[-130, '#313695'], [-115, '#4575b4'], [-105, '#74add1'], [-95, '#fee090'],
+               [-85, '#fdae61'], [-75, '#f46d43'], [-60, '#a50026']];
+let cfg, cells, dataPx = {};
+
+function merc(lng, lat) {
+  return [R * lng * Math.PI / 180, R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))];
+}
+
+function loadData(mnc) {
+  if (dataPx[mnc]) return Promise.resolve(dataPx[mnc]);
+  const L = cfg.layers[mnc];
+  return new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = L.width; c.height = L.height;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      dataPx[mnc] = g.getImageData(0, 0, L.width, L.height).data;
+      ok(dataPx[mnc]);
+    };
+    img.onerror = fail;
+    img.src = L.data;
+  });
+}
+
+function setOverlay() {
+  const mnc = document.getElementById('op').value;
+  const layer = document.querySelector('input[name=layer]:checked').value;
+  const L = cfg.layers[mnc];
+  if (map.getLayer('overlay')) map.removeLayer('overlay');
+  if (map.getSource('overlay')) map.removeSource('overlay');
+  document.getElementById('legend-wrap').style.display = layer === 'rsrp' ? '' : 'none';
+  if (layer !== 'none') {
+    map.addSource('overlay', { type: 'image', url: L[layer], coordinates: L.corners });
+    map.addLayer({ id: 'overlay', type: 'raster', source: 'overlay',
+                   paint: { 'raster-opacity': +document.getElementById('opacity').value,
+                            'raster-resampling': 'nearest' } }, 'sectors');
+  }
+  map.setFilter('sectors', ['==', ['get', 'mnc'], mnc]);
+  map.setFilter('sites', ['==', ['get', 'mnc'], mnc]);
+}
+
+async function onClick(e) {
+  const mnc = document.getElementById('op').value;
+  const L = cfg.layers[mnc];
+  const [x, y] = merc(e.lngLat.lng, e.lngLat.lat);
+  const col = Math.floor((x - L.merc.x0) / L.merc.dx), row = Math.floor((y - L.merc.y0) / L.merc.dy);
+  const info = document.getElementById('info');
+  if (col < 0 || row < 0 || col >= L.width || row >= L.height) { info.textContent = 'Outside the area.'; return; }
+  const px = await loadData(mnc);
+  const o = 4 * (row * L.width + col);
+  const code = ((px[o] & 15) << 8) | px[o + 1];
+  if (!code) { info.textContent = 'No cell of this operator within range.'; return; }
+  const c = cells[code - 1], margin = px[o] >> 4, rsrp = px[o + 2] - 200;
+  info.innerHTML = `<table>
+    <tr><td>Cell</td><td><span class="swatch" style="background:${c.colour}"></span>${c.key}</td></tr>
+    <tr><td>Site</td><td>${c.site_id}</td></tr>
+    <tr><td>Band</td><td>EARFCN ${c.arfcn} (${c.frequency_mhz} MHz)</td></tr>
+    <tr><td>Antenna</td><td>az ${c.azimuth_deg}°, tilt ${c.tilt_deg}°, ${c.height_agl_m} m</td></tr>
+    <tr><td>RSRP</td><td>${rsrp} dBm</td></tr>
+    <tr><td>Margin</td><td>${margin >= 15 ? '≥ 15' : margin} dB to 2nd strongest</td></tr>
+    <tr><td>Position</td><td>${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)}</td></tr></table>`;
+}
+
+const map = new maplibregl.Map({
+  container: 'map',
+  style: {
+    version: 8,
+    sources: { osm: { type: 'raster', tileSize: 256, maxzoom: 19,
+                      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+                      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' } },
+    layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+  },
+  center: [4.36, 52.04], zoom: 12,
+});
+map.addControl(new maplibregl.NavigationControl(), 'top-right');
+map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }));
+
+map.on('load', async () => {
+  [cfg, cells] = await Promise.all([fetch('viewer.json').then(r => r.json()), fetch('cells.json').then(r => r.json())]);
+  document.getElementById('title').textContent = `${cfg.name} (${cfg.plan.cells} cells, ${cfg.plan.implementation})`;
+  const sel = document.getElementById('op');
+  for (const m of cfg.operators) sel.add(new Option(m, m));
+  const sectors = await fetch('sectors.geojson').then(r => r.json());
+  const sites = { type: 'FeatureCollection', features: sectors.features.map(f => (
+    { type: 'Feature', properties: f.properties, geometry: { type: 'Point', coordinates: f.geometry.coordinates[0] } })) };
+  map.addSource('sectors', { type: 'geojson', data: sectors });
+  map.addSource('sites', { type: 'geojson', data: sites });
+  map.addLayer({ id: 'sectors', type: 'line', source: 'sectors',
+                 paint: { 'line-color': ['get', 'colour'], 'line-width': 2.5 } });
+  map.addLayer({ id: 'sites', type: 'circle', source: 'sites',
+                 paint: { 'circle-radius': 3, 'circle-color': '#222', 'circle-stroke-color': '#fff',
+                          'circle-stroke-width': 1 } });
+  const c = cfg.layers[cfg.operators[0]].corners;
+  map.fitBounds([[c[0][0], c[2][1]], [c[2][0], c[0][1]]], { padding: 20 });
+  document.getElementById('legend').style.background =
+    `linear-gradient(to right, ${STOPS.map(([v, col]) => `${col} ${(v + 130) / 70 * 100}%`).join(', ')})`;
+  setOverlay();
+  sel.onchange = setOverlay;
+  document.querySelectorAll('input[name=layer]').forEach(i => i.onchange = setOverlay);
+  document.getElementById('opacity').oninput = e => map.getLayer('overlay') &&
+    map.setPaintProperty('overlay', 'raster-opacity', +e.target.value);
+  document.getElementById('sectors').onchange = e => {
+    for (const id of ['sectors', 'sites']) map.setLayoutProperty(id, 'visibility', e.target.checked ? 'visible' : 'none');
+  };
+  map.on('click', onClick);
+});
+</script>
+</body>
+</html>
