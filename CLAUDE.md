@@ -17,7 +17,7 @@ cd contracts
 
 Venv setup: this machine has no ensurepip, so `python3 -m venv --without-pip .venv && pip3 --python .venv/bin/python install -e '.[test]'`.
 
-Contract rules: content ids hash canonical JSON with `None` fields dropped, so new optional fields must default to `None`; bump `CONTRACT_VERSION` (minor = added optional field, major = anything else).
+Code is country-neutral: no built-in CRS, dataset or register names; those come from data/configuration (current data is Dutch). Contract rules: content ids hash canonical JSON with `None` fields dropped, so new optional fields must default to `None`; bump `CONTRACT_VERSION` (minor = added optional field, major = anything else).
 
 ## Goal
 

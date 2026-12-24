@@ -3,10 +3,11 @@
 - Points (sites, measurements, hypotheses, evidence) are always WGS84 lon/lat
   (EPSG:4326): the common language of GPS, operators and other countries.
 - Grids and extents are in a projected, metric CRS that is stated explicitly
-  (``crs: "EPSG:<code>"``): the national grid where one exists and the terrain
-  source uses it (NL: EPSG:28992 RD New, matching AHN), else the UTM zone of the
-  case (``utm_epsg``). Transformations (pyproj with official grids) live in the
-  geodata library, not in the contracts, which stay dependency-free.
+  (``crs: "EPSG:<code>"``). No CRS is built in: the analysis CRS of a case comes
+  from its terrain dataset (``geodata.analysis_crs``): the dataset's own CRS when
+  it is projected, else the UTM zone of the case. Transformations (pyproj with
+  official grids) live in the geodata library, not in the contracts, which stay
+  dependency-free.
 - Heights of antennas and receivers are above ground; terrain views state their
   vertical datum.
 """
@@ -21,7 +22,6 @@ from pydantic import Field, PositiveFloat, PositiveInt, StringConstraints, model
 from .base import Contract
 
 WGS84 = "EPSG:4326"
-RD_NEW = "EPSG:28992"
 _EPS = 1e-6
 
 Crs = Annotated[str, StringConstraints(pattern=r"^EPSG:\d{4,6}$")]

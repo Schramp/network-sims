@@ -56,9 +56,9 @@ Estimated attributes are guesses; the forensic analyst often knows better (site 
 
 Both go through the same import job, so the rules below apply to both.
 
-**Export format** (one row per cell): identity columns, then per attribute three columns: `value`, `spread` (σ or min–max; empty = treat as exact), `source` (`operator` / `antenneregister` / `derived` / `prior` / `analyst`). Plus an empty `note` column for the analyst's justification.
+**Export format** (one row per cell): identity columns, then per attribute three columns: `value`, `spread` (σ or min–max; empty = treat as exact), `source` (`operator` / `public_register` / `derived` / `prior` / `analyst`; `public_register` = a national antenna register, in NL the Antenneregister). Plus an empty `note` column for the analyst's justification.
 
-**Precedence of sources** per attribute: `analyst` > `operator` > `antenneregister` > `derived` > `prior`. An analyst value can be exact (spread empty) or a distribution (e.g. "tilt 4–8°").
+**Precedence of sources** per attribute: `analyst` > `operator` > `public_register` > `derived` > `prior`. An analyst value can be exact (spread empty) or a distribution (e.g. "tilt 4–8°").
 
 **Import rules**:
 

@@ -24,6 +24,7 @@ TOP_LEVEL: dict[str, type[BaseModel]] = {
     "Provenance": artefacts.Provenance,
     "Site": cells.Site,
     "Cell": cells.Cell,
+    "TerrainDataset": geodata.TerrainDataset,
     "TerrainViewRecipe": geodata.TerrainViewRecipe,
     "TerrainViewRef": geodata.TerrainViewRef,
     "JobRequest": jobs.JobRequest,

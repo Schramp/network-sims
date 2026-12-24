@@ -200,11 +200,11 @@
       "type": "object"
     },
     "Source": {
-      "description": "Precedence high \u2192 low: analyst > operator > antenneregister > derived > prior.",
+      "description": "Precedence high \u2192 low: analyst > operator > public_register > derived > prior.\n\n``public_register``: a national antenna register (e.g. the Dutch Antenneregister).",
       "enum": [
         "analyst",
         "operator",
-        "antenneregister",
+        "public_register",
         "derived",
         "prior"
       ],

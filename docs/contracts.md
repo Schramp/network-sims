@@ -25,7 +25,7 @@ This document covers:
 The contracts work world wide (decision 2026-12-24): every coordinate states its datum, and there are only two kinds of coordinates.
 
 - **Points are WGS84** (`Position {lon, lat, accuracy_m}`, EPSG:4326): sites, measurements, hypotheses, evidence. That is what GPS, operators and foreign data deliver, and it needs no case-specific choice.
-- **Grids and extents are in a stated projected CRS** (`crs: "EPSG:<code>"`, metres), the **analysis CRS** of a case. Rule: the national grid where one exists and the terrain source uses it (NL: EPSG:28992 RD New, the CRS of AHN, so no resampling of the LiDAR), otherwise the UTM zone of the case centre (`utm_epsg(lat, lon)`). A case that crosses a border uses one CRS for all its grids. Ray tracers and LR maps need metres, so a lat/lon grid is never an analysis grid.
+- **Grids and extents are in a stated projected CRS** (`crs: "EPSG:<code>"`, metres), the **analysis CRS** of a case. No CRS is built into the code: it **comes from the terrain dataset** chosen for the case (`select_dataset`, `analysis_crs`): the dataset's own CRS when it is projected (a national LiDAR grid, so no resampling of the LiDAR; in our current Dutch data that happens to be RD New), otherwise the UTM zone of the case centre (`utm_epsg(lat, lon)`). A case that crosses a border uses one CRS for all its grids. Ray tracers and LR maps need metres, so a lat/lon grid is never an analysis grid.
 - **Lattice per CRS**: a grid is valid only if its origin is a multiple of its pixel size in its CRS. Grids in the same CRS and resolution align pixel for pixel; 5, 10, 25 m nest.
 - **Heights**: antenna and receiver heights are **above ground** (`height_agl_m`), so no vertical datum is needed in cells or jobs; the adapter adds the ground height from its terrain view. Terrain views state their **vertical datum** (`native` = as the source, e.g. NAP EPSG:5709 for AHN; an EPSG vertical CRS such as EGM2008 EPSG:3855; or `ellipsoid`). Simulators that compare heights between sources (e.g. GPS ellipsoidal height vs terrain) must request a view in a known datum.
 - **Datum realisations**: WGS84 and ETRS89 differ by ~0.9 m in Europe in 2026 (plate motion). Below the 5 m grid and GPS accuracy, so EPSG:4326 positions are taken as is; transformations into the analysis CRS use pyproj with the official grids (NL: RDNAPTRANS 2018) inside the geodata library. The contracts package itself does no transformations and stays dependency-free.
@@ -168,8 +168,8 @@ Converting AHN per job is slow and wasteful, while copying a national dataset to
                            │  geodata service (only writer of canonical data)
                            ▼
    ┌──────────── artefact store (S3-compatible: DO Spaces, MinIO locally) ────────────┐
-   │ canonical/  ahn-dtm/<release>/<res>/<tile>.tif     (native CRS + datum, COG)       │
-   │             ahn-dsm/…  buildings/3dbag/<release>/<tile>.fgb  landcover/…  class/… │
+   │ canonical/  <dataset-id>/<tile>.tif   e.g. ahn5-dtm-5m/, copernicus-glo30-2024-dtm/ │
+   │             (native CRS + vertical datum, COG; buildings as .fgb)                 │
    │ views/      sha256:<recipe-hash>.{tif,asc,sdf,xml}  (derived, immutable, cached)  │
    └───────────────────────────────────────────────────────────────────────────────────┘
                            │  HTTP range reads / whole-file GET
@@ -180,13 +180,13 @@ Converting AHN per job is slow and wasteful, while copying a national dataset to
           crc-covlib   Signal-Server   Sionna RT …   (containers on the same node)
 ```
 
-1. **Canonical layers.** The geodata service fetches AHN (DTM and DSM), 3D BAG, WorldCover and derived layers (nDSM = DSM − DTM as obstacle height, environment class) once, fills nodata, and stores them as COG tiles in the source's native CRS and vertical datum (AHN: RD/NAP; Copernicus DEM outside NL: EPSG:4326/EGM2008) on a fixed tile grid: tile size = 2000 px × pixel size (5 m → 10 km tiles, 0.5 m → 1 km tiles), aligned to the global lattice. Each layer has a **release** (`ahn4`, `ahn5`, `3dbag-2026.10`), and tiles are never overwritten: a new AHN release is a new path. A manifest per layer release lists tiles and their hashes.
+1. **Datasets and canonical layers.** The geodata service publishes the datasets it holds (`GET /datasets` → `TerrainDataset[]`: id, generic layer `dtm`/`dsm`/`ndsm`/`buildings`/`landcover`/`env-class`, CRS, vertical datum, resolution, WGS84 coverage, licence, priority). Per case, the highest-priority dataset covering the site is used (national LiDAR beats a global DEM). Datasets are configuration, not code: adding a country means adding dataset entries and a fetcher. For the current Dutch work it fetches AHN (DTM and DSM), 3D BAG, WorldCover and derived layers (nDSM = DSM − DTM as obstacle height, environment class) once, fills nodata, and stores them as COG tiles in the source's native CRS and vertical datum (AHN: RD/NAP; Copernicus DEM outside NL: EPSG:4326/EGM2008) on a fixed tile grid: tile size = 2000 px × pixel size (5 m → 10 km tiles, 0.5 m → 1 km tiles), aligned to the global lattice. Each layer has a **release** (`ahn4`, `ahn5`, `3dbag-2026.10`), and tiles are never overwritten: a new AHN release is a new path. A manifest per layer release lists tiles and their hashes.
 
 2. **Terrain views (recipes).** A simulator does not ask for "AHN" but for a **view**: a small, deterministic recipe
 
    ```
    TerrainViewRecipe {
-     layer: "ahn-dtm", release: "ahn5", source_res_m: 5,
+     dataset: "ahn5-dtm-5m", layer: "dtm",                    // TerrainDataset.id (release + resolution in the id)
      extent: {crs: <analysis CRS>, x_min, y_min, x_max, y_max}, // snapped outward to the 10 km lattice of that CRS
      target: {crs: "EPSG:4326", res: "0.000045deg", square: true, vertical_datum: "native"},
      resampling: "bilinear", nodata_fill: "fillnodata-100",

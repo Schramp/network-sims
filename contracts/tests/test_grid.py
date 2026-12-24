@@ -2,12 +2,11 @@ import pytest
 from pydantic import ValidationError
 
 from ns_contracts import Extent, GridSpec, Position, utm_epsg
-from ns_contracts.grid import RD_NEW
 
 
-def test_origin_must_be_on_lattice():
+def test_origin_must_be_on_lattice(crs):
     with pytest.raises(ValidationError):
-        GridSpec(crs=RD_NEW, pixel_size_m=5, x_min=84_422, y_max=451_290, width=10, height=10)
+        GridSpec(crs=crs, pixel_size_m=5, x_min=84_422, y_max=451_290, width=10, height=10)
 
 
 def test_covering_is_on_lattice_and_covers(grid):
@@ -29,8 +28,8 @@ def test_window_outside_grid_raises(grid):
         grid.window_around(0, 0, 100)
 
 
-def test_extent_snapping():
-    e = Extent(crs=RD_NEW, x_min=69_420, y_min=436_290, x_max=99_420, y_max=466_290).snapped(10_000)
+def test_extent_snapping(crs):
+    e = Extent(crs=crs, x_min=69_420, y_min=436_290, x_max=99_420, y_max=466_290).snapped(10_000)
     assert (e.x_min, e.y_min, e.x_max, e.y_max) == (60_000, 430_000, 100_000, 470_000)
 
 
@@ -42,9 +41,9 @@ def test_grid_needs_explicit_epsg_crs():
     GridSpec(crs="EPSG:32631", pixel_size_m=10, x_min=590_000, y_max=5_770_000, width=1, height=1)
 
 
-def test_extent_covers_requires_same_crs():
-    a = Extent.around(RD_NEW, 0, 0, 10)
-    assert a.covers(Extent.around(RD_NEW, 0, 0, 5))
+def test_extent_covers_requires_same_crs(crs):
+    a = Extent.around(crs, 0, 0, 10)
+    assert a.covers(Extent.around(crs, 0, 0, 5))
     with pytest.raises(ValueError):
         a.covers(Extent.around("EPSG:32631", 0, 0, 5))
 

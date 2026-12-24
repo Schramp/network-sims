@@ -19,11 +19,14 @@ from .grid import Position
 
 
 class Source(str, Enum):
-    """Precedence high → low: analyst > operator > antenneregister > derived > prior."""
+    """Precedence high → low: analyst > operator > public_register > derived > prior.
+
+    ``public_register``: a national antenna register (e.g. the Dutch Antenneregister).
+    """
 
     analyst = "analyst"
     operator = "operator"
-    antenneregister = "antenneregister"
+    public_register = "public_register"
     derived = "derived"
     prior = "prior"
 

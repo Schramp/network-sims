@@ -1,0 +1,134 @@
+{
+  "$defs": {
+    "BBox": {
+      "description": "WGS84 bounding box (degrees).",
+      "properties": {
+        "lat_max": {
+          "maximum": 90,
+          "minimum": -90,
+          "title": "Lat Max",
+          "type": "number"
+        },
+        "lat_min": {
+          "maximum": 90,
+          "minimum": -90,
+          "title": "Lat Min",
+          "type": "number"
+        },
+        "lon_max": {
+          "maximum": 180,
+          "minimum": -180,
+          "title": "Lon Max",
+          "type": "number"
+        },
+        "lon_min": {
+          "maximum": 180,
+          "minimum": -180,
+          "title": "Lon Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lon_min",
+        "lat_min",
+        "lon_max",
+        "lat_max"
+      ],
+      "title": "BBox",
+      "type": "object"
+    },
+    "Layer": {
+      "enum": [
+        "dtm",
+        "dsm",
+        "ndsm",
+        "buildings",
+        "landcover",
+        "env-class"
+      ],
+      "title": "Layer",
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/TerrainDataset.json",
+  "description": "One geodata product held by the geodata service (GET /datasets).\n\nExamples: a national LiDAR DTM at 5 m in its national grid, a global 30 m DEM\nin EPSG:4326, a national 3D building set. The id names product + release +\nresolution and never changes meaning; a new release is a new id.",
+  "properties": {
+    "coverage": {
+      "$ref": "#/$defs/BBox"
+    },
+    "crs": {
+      "pattern": "^EPSG:\\d{4,6}$",
+      "title": "Crs",
+      "type": "string"
+    },
+    "crs_kind": {
+      "enum": [
+        "projected",
+        "geographic"
+      ],
+      "title": "Crs Kind",
+      "type": "string"
+    },
+    "id": {
+      "description": "e.g. ahn5-dtm-5m, copernicus-glo30-2024-dtm",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "layer": {
+      "$ref": "#/$defs/Layer"
+    },
+    "licence": {
+      "title": "Licence",
+      "type": "string"
+    },
+    "priority": {
+      "default": 0,
+      "description": "higher wins where datasets of one layer overlap",
+      "title": "Priority",
+      "type": "integer"
+    },
+    "resolution": {
+      "exclusiveMinimum": 0,
+      "title": "Resolution",
+      "type": "number"
+    },
+    "unit": {
+      "enum": [
+        "m",
+        "deg"
+      ],
+      "title": "Unit",
+      "type": "string"
+    },
+    "vertical_datum": {
+      "anyOf": [
+        {
+          "pattern": "^EPSG:\\d{4,6}$",
+          "type": "string"
+        },
+        {
+          "const": "ellipsoid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Vertical Datum"
+    }
+  },
+  "required": [
+    "id",
+    "layer",
+    "crs",
+    "crs_kind",
+    "resolution",
+    "unit",
+    "coverage",
+    "licence"
+  ],
+  "title": "TerrainDataset",
+  "type": "object"
+}

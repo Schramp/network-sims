@@ -37,11 +37,11 @@
     },
     "Layer": {
       "enum": [
-        "ahn-dtm",
-        "ahn-dsm",
+        "dtm",
+        "dsm",
         "ndsm",
-        "buildings-3dbag",
-        "landcover-worldcover",
+        "buildings",
+        "landcover",
         "env-class"
       ],
       "title": "Layer",
@@ -50,7 +50,7 @@
     "TargetGrid": {
       "properties": {
         "crs": {
-          "description": "EPSG code of the view, e.g. EPSG:4326, EPSG:32631, EPSG:28992",
+          "description": "EPSG code of the view, e.g. EPSG:4326 or a projected CRS",
           "pattern": "^EPSG:\\d{4,6}$",
           "title": "Crs",
           "type": "string"
@@ -80,15 +80,16 @@
               "type": "string"
             },
             {
-              "enum": [
-                "native",
-                "ellipsoid"
-              ],
+              "const": "ellipsoid",
+              "type": "string"
+            },
+            {
+              "const": "native",
               "type": "string"
             }
           ],
           "default": "native",
-          "description": "heights of the view: 'native' = as the source (AHN: NAP, EPSG:5709), an EPSG vertical CRS (e.g. EPSG:3855 EGM2008), or 'ellipsoid' (WGS84 h)",
+          "description": "heights of the view: 'native' = as the dataset, an EPSG vertical CRS, or 'ellipsoid'",
           "title": "Vertical Datum"
         }
       },
@@ -114,6 +115,11 @@
   },
   "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/TerrainViewRecipe.json",
   "properties": {
+    "dataset": {
+      "description": "TerrainDataset.id",
+      "title": "Dataset",
+      "type": "string"
+    },
     "extent": {
       "$ref": "#/$defs/Extent"
     },
@@ -136,11 +142,6 @@
       "description": "fill rule; None = keep nodata",
       "title": "Nodata Fill"
     },
-    "release": {
-      "description": "source release, e.g. ahn5, 3dbag-2026.10, copernicus-glo30-2024",
-      "title": "Release",
-      "type": "string"
-    },
     "resampling": {
       "default": "bilinear",
       "enum": [
@@ -151,11 +152,6 @@
       ],
       "title": "Resampling",
       "type": "string"
-    },
-    "source_resolution_m": {
-      "exclusiveMinimum": 0,
-      "title": "Source Resolution M",
-      "type": "number"
     },
     "target": {
       "anyOf": [
@@ -178,9 +174,8 @@
     }
   },
   "required": [
+    "dataset",
     "layer",
-    "release",
-    "source_resolution_m",
     "extent",
     "format"
   ],
