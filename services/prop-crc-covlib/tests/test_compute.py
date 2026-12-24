@@ -50,7 +50,7 @@ def view(tmp_path, ridge_m: float = 0.0):
                           target=TargetGrid(crs="EPSG:4326", resolution=res, unit="deg")).recipe_for(
         DATASET, Extent.around(CRS, SITE_X, SITE_Y, 6_000))
     ref = TerrainViewRef.for_recipe(recipe)
-    return ref, {ref.view_id: {"path": str(path), "meta": meta}}
+    return ref, {"views": {ref.view_id: {"path": str(path), "meta": meta}}}
 
 
 def inputs(ref, max_range=4_000.0, pixel=50.0):
@@ -114,3 +114,41 @@ def test_longley_rice_at_least_free_space_and_ridge_shadows(tmp_path):
     west = int((SITE_X - 3_500 - gt[0]) / 50)   # same distance, no ridge
     assert zr[row, east] > zr[row, west] + 6.0
     assert json.load(open(tmp_path / "ridge" / "summary.json"))["model"] == "LONGLEY_RICE"
+
+
+def test_points_mode_matches_grid(tmp_path):
+    """Path loss at points equals the grid result at the same places (bilinear warp tolerance)."""
+    from ns_contracts import ArtefactRef, PointsTarget
+    from osgeo import osr
+
+    ridge_ref, resolved = view(tmp_path, ridge_m=60)
+    opts = {"model": "LONGLEY_RICE", "terrain_sampling_m": 10}
+    grid_inp = inputs(ridge_ref)
+    g = run(grid_inp.model_dump(mode="json"), resolved, opts, str(tmp_path / "grid"))
+    ds, z = read(g["path"])
+    gt = ds.GetGeoTransform()
+    a, b = osr.SpatialReference(), osr.SpatialReference()
+    a.ImportFromEPSG(32631); b.ImportFromEPSG(4326)
+    for s_ in (a, b):
+        s_.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    to_ll = osr.CoordinateTransformation(a, b)
+    pts, expect = [], {}
+    for i, (dx, dy) in enumerate([(3_500, 0), (-3_500, 0), (0, 2_000), (1_200, -2_500), (9_000, 0)]):
+        x, y = SITE_X + dx, SITE_Y + dy
+        lon, lat = to_ll.TransformPoint(x, y)[:2]
+        pts.append(f"p{i},{lon:.7f},{lat:.7f}")
+        col, row = int((x - gt[0]) / gt[1]), int((gt[3] - y) / -gt[5])
+        if 0 <= row < z.shape[0] and 0 <= col < z.shape[1]:
+            expect[f"p{i}"] = z[row, col]
+    table = tmp_path / "points.csv"
+    table.write_text("id,lon,lat\n" + "\n".join(pts) + "\n")
+    ref = ArtefactRef(id="sha256:" + "d" * 64, uri=table.as_uri(), media_type="text/csv", kind="table")
+    pinp = grid_inp.model_copy(update={"target": PointsTarget(points=ref)})
+    resolved = {**resolved, "artefacts": {ref.id: {"path": str(table)}}}
+    r = run(pinp.model_dump(mode="json"), resolved, opts, str(tmp_path / "pts"))
+    import csv as _csv
+    got = {row["id"]: float(row["path_loss_db"]) for row in _csv.DictReader(open(r["path"]))}
+    assert got["p4"] == NODATA  # 9 km > max_range 4 km
+    for k in ("p0", "p1", "p2", "p3"):
+        assert got[k] == pytest.approx(float(expect[k]), abs=3.0), k
+    assert got["p0"] > got["p1"] + 6.0  # behind the ridge

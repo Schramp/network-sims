@@ -18,6 +18,7 @@ class Store(Protocol):
     def local_path(self, key: str) -> Path: ...  # path of a local copy (downloads if needed)
     def put(self, key: str, src: Path) -> None: ...
     def uri(self, key: str) -> str: ...
+    def key_for_uri(self, uri: str) -> str | None: ...  # inverse of uri(); None if not in this store
 
 
 class LocalStore:
@@ -45,6 +46,10 @@ class LocalStore:
 
     def uri(self, key: str) -> str:
         return (self.root / key).resolve().as_uri()
+
+    def key_for_uri(self, uri: str) -> str | None:
+        prefix = self.root.resolve().as_uri() + "/"
+        return uri[len(prefix):] if uri.startswith(prefix) else None
 
 
 class S3Store:
@@ -91,6 +96,10 @@ class S3Store:
 
     def uri(self, key: str) -> str:
         return f"s3://{self.bucket}/{self._k(key)}"
+
+    def key_for_uri(self, uri: str) -> str | None:
+        prefix = f"s3://{self.bucket}/" + (f"{self.prefix}/" if self.prefix else "")
+        return uri[len(prefix):] if uri.startswith(prefix) else None
 
 
 def store_from_spec(spec: str, cache_dir: str | Path = "/var/cache/network-sims/store") -> Store:

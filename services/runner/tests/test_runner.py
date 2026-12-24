@@ -113,3 +113,24 @@ def test_unavailable_view_reports_retryable_input_error(tmp_path):
     (failed,) = w.completions
     assert failed["outcome"] == "failed"
     assert failed["error"]["code"] == "input_unavailable" and failed["error"]["retryable"]
+
+
+def test_points_table_resolved_from_store_and_hash_checked(tmp_path):
+    from runner.main import find_table_refs
+    w = World(tmp_path)
+    r = w.runner(tmp_path)
+    data = b"id,lon,lat\np1,4.35,52.04\n"
+    src = tmp_path / "pts.csv"
+    src.write_bytes(data)
+    r.results.put("inputs/pts.csv", src)
+    ref = {"id": "sha256:" + hashlib.sha256(data).hexdigest(), "uri": r.results.uri("inputs/pts.csv"),
+           "media_type": "text/csv", "kind": "table"}
+    inputs = {"geodata": {"terrain": VIEW.model_dump(mode="json")}, "target": {"mode": "points", "points": ref}}
+    assert [t.id for t in find_table_refs(inputs)] == [ref["id"]]
+    r.handle(lease(inputs))
+    assert w.completions[-1]["outcome"] == "done"
+    resolved = w.adapter_bodies[-1]["inputs"]["_resolved"]["artefacts"][ref["id"]]
+    assert open(resolved["path"], "rb").read() == data
+    bad = {**ref, "id": "sha256:" + "0" * 64}
+    r.handle(lease({"target": {"mode": "points", "points": bad}}))
+    assert w.completions[-1]["error"]["code"] == "input_unavailable"

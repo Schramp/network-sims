@@ -36,7 +36,7 @@ Each adapter (~200–400 lines) translates `propagation.v1` into the tool's own 
 | `geodata` | Dataset catalogue, canonical tiles, terrain views (`docs/contracts.md` §6) | GDAL, pyproj, FastAPI |
 | `runner` (sidecar) | Claim/heartbeat/complete, resolve inputs into node cache, call local adapter, upload | contracts, boto3 |
 | `orchestrator` | REST API, PostgreSQL queue, split a case into jobs | FastAPI, PostgreSQL |
-| `linkbudget` (library) | Antenna pattern, tilt, power: path loss → RSRP | numpy |
+| `linkbudget` (library, `libs/linkbudget`) | Antenna pattern (3GPP TR 36.814), tilt, power: path loss → RSRP, for grids and point lists | numpy |
 
 Orchestrator is our own (FastAPI + the PostgreSQL queue in `docs/contracts.md`), not a workflow engine such as Temporal or Prefect: workers only need claim / heartbeat / complete over HTTP, and an engine adds a service to run and secure.
 

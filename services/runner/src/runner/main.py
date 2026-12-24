@@ -68,6 +68,26 @@ def find_view_refs(obj: Any) -> list[TerrainViewRef]:
     return list(out.values())
 
 
+def find_table_refs(obj: Any) -> list[ArtefactRef]:
+    """All table artefacts (e.g. points lists) anywhere in job inputs."""
+    out: dict[str, ArtefactRef] = {}
+
+    def walk(o: Any) -> None:
+        if isinstance(o, dict):
+            if o.get("kind") == "table" and "uri" in o and "id" in o:
+                ref = ArtefactRef.model_validate(o)
+                out[ref.id] = ref
+                return
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+
+    walk(obj)
+    return list(out.values())
+
+
 def _poll(client: httpx.Client, url: str, stop: threading.Event, every: float = 1.0, timeout: float = 3600) -> JobState:
     t0 = time.monotonic()
     while True:
@@ -231,9 +251,10 @@ class Runner:
     def _execute(self, lease: Lease, lost: threading.Event, progress: dict) -> Completion:
         req = lease.request
         views = {ref.view_id: self.cache.ensure(ref, lost) for ref in find_view_refs(req.inputs)}
+        tables = {ref.id: {"path": self._fetch_artefact(ref)} for ref in find_table_refs(req.inputs)}
         progress["v"] = 0.1
         body = req.model_dump(mode="json")
-        body["inputs"] = {**body["inputs"], "_resolved": {"views": views}}
+        body["inputs"] = {**body["inputs"], "_resolved": {"views": views, "artefacts": tables}}
         st = JobState.model_validate(self.adapter.post("/jobs", json=body).raise_for_status().json())
         if st.status not in ("done", "failed"):
             st = _poll(self.adapter, f"/jobs/{st.job_id}", lost)
@@ -242,6 +263,19 @@ class Runner:
                 code=ErrorCode.internal, message=f"adapter ended with {st.status}", retryable=True))
         progress["v"] = 0.9
         return Completion(lease_id=lease.lease_id, outcome="done", result=self._upload(lease.job_id, st.result))
+
+    def _fetch_artefact(self, ref: ArtefactRef) -> str:
+        """Local path of an input artefact held in the results store, byte hash verified."""
+        key = self.results.key_for_uri(ref.uri)
+        if key is None:
+            raise InputUnavailable(f"artefact {ref.id} is not in this runner's store ({ref.uri})")
+        try:
+            path = self.results.local_path(key)
+        except FileNotFoundError:
+            raise InputUnavailable(f"artefact {ref.id} missing from store")
+        if "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest() != ref.id:
+            raise InputUnavailable(f"artefact {ref.id}: byte hash mismatch")
+        return str(path)
 
     def _upload(self, job_id: str, result: JobResult) -> JobResult:
         hx = job_id.split(":", 1)[1]

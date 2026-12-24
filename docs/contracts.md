@@ -82,7 +82,7 @@ inputs:
   source:      { site: {x, y}, height_agl_m, frequency_mhz, cells?: [Cell] }   // cells only if needs_pattern
   receiver:    { height_agl_m: 1.5 }
   target:      { grid: GridSpec, window: Window }            // grid mode
-             | { points: ArtefactRef }                        // points mode (calibration): table of (id, x, y)
+             | { points: ArtefactRef }                        // points mode (calibration): CSV id,lon,lat (WGS84)
   geodata:     { terrain: TerrainViewRef, clutter?: ..., buildings?: SceneRef }
   max_range_m: 15000
 result:

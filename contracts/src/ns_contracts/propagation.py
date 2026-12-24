@@ -46,7 +46,8 @@ class GridTarget(Contract):
 
 
 class PointsTarget(Contract):
-    """Calibration: table artefact of (id, x, y) in RD New."""
+    """Points mode (calibration, measurement positions): table artefact, CSV with header ``id,lon,lat``
+    (WGS84). The result is a CSV ``id,<quantity>`` in the same order; points beyond max_range_m get nodata."""
 
     mode: Literal["points"] = "points"
     points: ArtefactRef

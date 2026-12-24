@@ -9,6 +9,7 @@ Runs in a worker process: one crc-covlib Simulation per process.
 
 from __future__ import annotations
 
+import csv
 import json
 import math
 from pathlib import Path
@@ -16,7 +17,7 @@ from pathlib import Path
 import numpy as np
 from osgeo import gdal, osr
 
-from ns_contracts import GridTarget, PropagationInputs
+from ns_contracts import GridTarget, PointsTarget, PropagationInputs
 
 gdal.UseExceptions()
 
@@ -66,18 +67,78 @@ def load_terrain(sim, path: str, meta: dict) -> None:
     sim.SetPrimaryTerrainElevDataSource(covlib.TerrainElevDataSource.TERR_ELEV_CUSTOM)
 
 
-def run(inputs_json: dict, views: dict, options: dict, out_dir: str) -> dict:
-    """Compute and write ``path_loss.tif`` (COG, Float32) in out_dir. Returns a summary."""
+def _simulation(inputs: PropagationInputs, views: dict, options: dict, pixel_m: float):
+    """crc-covlib Simulation set up for the source, model and terrain of a job."""
     from crc_covlib import simulation as covlib
 
-    inputs = PropagationInputs.model_validate(inputs_json)
-    if not isinstance(inputs.target, GridTarget):
-        raise NotImplementedError("points mode not implemented yet")
     model = options.get("model", "LONGLEY_RICE")
     if model not in MODELS:
         raise ValueError(f"model {model!r} not supported; choose from {MODELS}")
+    src = inputs.source
+    sim = covlib.Simulation()
+    sim.SetTransmitterLocation(src.position.lat, src.position.lon)
+    sim.SetTransmitterHeight(src.height_agl_m)
+    sim.SetTransmitterFrequency(src.frequency_mhz)
+    sim.SetReceiverHeightAboveGround(inputs.receiver.height_agl_m)
+    sim.SetPropagationModel(covlib.PropagationModel[model])
+    if model != "FREE_SPACE":
+        v = views[inputs.geodata.terrain.view_id]
+        load_terrain(sim, v["path"], v["meta"])
+        sim.SetTerrainElevDataSamplingResolution(float(options.get("terrain_sampling_m", max(pixel_m, 5.0))))
+    sim.SetResultType(covlib.ResultType.PATH_LOSS_DB)
+    return sim, model
+
+
+def haversine_m(lon1, lat1, lon2, lat2):
+    r = 6_371_008.8
+    p1, p2 = np.radians(lat1), np.radians(lat2)
+    a = np.sin((p2 - p1) / 2) ** 2 + np.cos(p1) * np.cos(p2) * np.sin(np.radians(lon2 - lon1) / 2) ** 2
+    return 2 * r * np.arcsin(np.sqrt(a))
+
+
+def run_points(inputs: PropagationInputs, resolved: dict, options: dict, out_dir: str) -> dict:
+    """Points mode: path loss at each (id, lon, lat) of the table; nodata beyond max_range_m."""
+    t = inputs.target
+    assert isinstance(t, PointsTarget)
+    table = resolved.get("artefacts", {}).get(t.points.id)
+    if table is None:
+        raise ValueError("points table not resolved to a local path (runner adds inputs._resolved.artefacts)")
+    with open(table["path"], newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    if not rows or not {"id", "lon", "lat"} <= set(rows[0]):
+        raise ValueError("points table needs columns id,lon,lat")
+    sim, model = _simulation(inputs, resolved.get("views", {}), options, pixel_m=float(options.get("terrain_sampling_m", 10)))
+    src = inputs.source.position
+    od = Path(out_dir)
+    od.mkdir(parents=True, exist_ok=True)
+    path = od / "path_loss_points.csv"
+    n_valid = 0
+    with open(path, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["id", "path_loss_db"])
+        for r in rows:
+            lon, lat = float(r["lon"]), float(r["lat"])
+            if haversine_m(src.lon, src.lat, lon, lat) > inputs.max_range_m:
+                w.writerow([r["id"], NODATA])
+                continue
+            w.writerow([r["id"], round(float(sim.GenerateReceptionPointResult(lat, lon)), 3)])
+            n_valid += 1
+    summary = {"model": model, "points": len(rows), "computed": n_valid}
+    (od / "summary.json").write_text(json.dumps(summary, indent=2))
+    return {"path": str(path), "summary": summary, "media_type": "text/csv", "kind": "table"}
+
+
+def run(inputs_json: dict, resolved: dict, options: dict, out_dir: str) -> dict:
+    """Compute one job; grid mode writes ``path_loss.tif`` (COG), points mode ``path_loss_points.csv``."""
+    from crc_covlib import simulation as covlib
+
+    inputs = PropagationInputs.model_validate(inputs_json)
+    if isinstance(inputs.target, PointsTarget):
+        return run_points(inputs, resolved, options, out_dir)
+    views = resolved.get("views", {})
     t, src = inputs.target, inputs.source
     crs, p = t.grid.crs, t.grid.pixel_size_m
+    sim, model = _simulation(inputs, views, options, pixel_m=p)
 
     # 1. reception area in lat/lon covering the window, at about the grid resolution
     b = window_bounds(t)
@@ -89,17 +150,6 @@ def run(inputs_json: dict, views: dict, options: dict, out_dir: str) -> dict:
     if nx * ny > MAX_AREA_POINTS:
         raise ValueError(f"reception area too large ({nx} x {ny})")
 
-    sim = covlib.Simulation()
-    sim.SetTransmitterLocation(src.position.lat, src.position.lon)
-    sim.SetTransmitterHeight(src.height_agl_m)
-    sim.SetTransmitterFrequency(src.frequency_mhz)
-    sim.SetReceiverHeightAboveGround(inputs.receiver.height_agl_m)
-    sim.SetPropagationModel(covlib.PropagationModel[model])
-    if model != "FREE_SPACE":
-        ref = inputs.geodata.terrain
-        v = views[ref.view_id]
-        load_terrain(sim, v["path"], v["meta"])
-        sim.SetTerrainElevDataSamplingResolution(float(options.get("terrain_sampling_m", max(p, 5.0))))
     sim.SetReceptionAreaCorners(lat0, lon0, lat1, lon1)
     sim.SetReceptionAreaNumHorizontalPoints(nx)
     sim.SetReceptionAreaNumVerticalPoints(ny)
@@ -147,4 +197,5 @@ def run(inputs_json: dict, views: dict, options: dict, out_dir: str) -> dict:
         "path_loss_db": {"min": float(valid.min()), "max": float(valid.max())} if valid.size else None,
     }
     (od / "summary.json").write_text(json.dumps(summary, indent=2))
-    return {"path": str(path), "summary": summary}
+    return {"path": str(path), "summary": summary, "media_type": "image/tiff; application=geotiff; profile=cloud-optimized",
+            "kind": "raster"}

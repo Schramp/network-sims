@@ -28,6 +28,7 @@ from ns_contracts import (
     JobState,
     JobStatus,
     Layer,
+    PointsTarget,
     PropagationInputs,
     Provenance,
     TargetGrid,
@@ -62,7 +63,7 @@ def info() -> ComponentInfo:
     return ComponentInfo(
         role="propagation", implementation=IMPLEMENTATION, version=VERSION, contract_version=CONTRACT_VERSION,
         job_types=[JOB_TYPE], options_schema=OPTIONS_SCHEMA, terrain_inputs=[TERRAIN],
-        capabilities={"quantity": "path_loss_db", "modes": ["grid"], "terrain": True, "clutter": False},
+        capabilities={"quantity": "path_loss_db", "modes": ["grid", "points"], "terrain": True, "clutter": False},
         needs_pattern=False, cpu_per_job=1.0, memory_mb_per_job=1500,
     )
 
@@ -100,6 +101,8 @@ def create_app() -> FastAPI:
         views = resolved.get("views", {})
         if request.options.get("model", "LONGLEY_RICE") != "FREE_SPACE" and parsed.geodata.terrain.view_id not in views:
             raise HTTPException(422, "terrain view not resolved to a local path (runner adds inputs._resolved)")
+        if isinstance(parsed.target, PointsTarget) and parsed.target.points.id not in resolved.get("artefacts", {}):
+            raise HTTPException(422, "points table not resolved to a local path (runner adds inputs._resolved)")
         jid = job_id(clean, IMPLEMENTATION, VERSION)
         with lock:
             if jid in jobs and jobs[jid].status in (JobStatus.queued, JobStatus.running, JobStatus.done):
@@ -107,7 +110,7 @@ def create_app() -> FastAPI:
             jobs[jid] = JobState(job_id=jid, status=JobStatus.running)
         started = datetime.now(timezone.utc)
         out_dir = out_root / jid.split(":", 1)[1]
-        fut = pool.submit(run, inputs, views, dict(request.options), str(out_dir))
+        fut = pool.submit(run, inputs, resolved, dict(request.options), str(out_dir))
 
         def done(f) -> None:
             err = f.exception()
@@ -115,12 +118,11 @@ def create_app() -> FastAPI:
                 r = f.result()
                 path = Path(r["path"])
                 art = ArtefactRef(id=bytes_id(path.read_bytes()), uri=path.as_uri(), bytes=path.stat().st_size,
-                                  media_type="image/tiff; application=geotiff; profile=cloud-optimized",
-                                  kind=ArtefactKind.raster)
+                                  media_type=r["media_type"], kind=ArtefactKind(r["kind"]))
                 prov = Provenance(
                     role="propagation", implementation=IMPLEMENTATION, version=VERSION,
                     contract_version=CONTRACT_VERSION, parameters={**request.options, "summary": r["summary"]},
-                    input_ids=sorted(views), output_ids=[art.id], started_at=started,
+                    input_ids=sorted(views) + sorted(resolved.get("artefacts", {})), output_ids=[art.id], started_at=started,
                     finished_at=datetime.now(timezone.utc),
                 )
                 state = JobState(job_id=jid, status=JobStatus.done, progress=1.0,
