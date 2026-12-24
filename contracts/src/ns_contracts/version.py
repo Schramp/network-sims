@@ -1,3 +1,3 @@
 """Contract version (semver). Minor versions only add optional fields that default to None."""
 
-CONTRACT_VERSION = "0.1.0"
+CONTRACT_VERSION = "0.2.0"  # 0.x: breaking changes allowed until the first component ships

@@ -14,7 +14,7 @@ from pydantic import Field, PositiveFloat, model_validator
 
 from .artefacts import ArtefactRef
 from .base import Contract
-from .grid import Extent
+from .grid import Crs, Extent
 from .hashing import ID_PATTERN, content_id
 
 TILE_PIXELS = 2000
@@ -46,17 +46,22 @@ class ViewFormat(str, Enum):
 
 
 class TargetGrid(Contract):
-    crs: str = Field(description="EPSG code of the view, e.g. EPSG:4326, EPSG:32631, EPSG:28992")
+    crs: Crs = Field(description="EPSG code of the view, e.g. EPSG:4326, EPSG:32631, EPSG:28992")
     resolution: PositiveFloat
     unit: Literal["m", "deg"]
     square_cells: bool = True
+    vertical_datum: Crs | Literal["native", "ellipsoid"] = Field(
+        default="native",
+        description="heights of the view: 'native' = as the source (AHN: NAP, EPSG:5709), "
+        "an EPSG vertical CRS (e.g. EPSG:3855 EGM2008), or 'ellipsoid' (WGS84 h)",
+    )
 
 
 class TerrainViewRecipe(Contract):
     layer: Layer
-    release: str = Field(description="source release, e.g. ahn5, 3dbag-2026.10")
+    release: str = Field(description="source release, e.g. ahn5, 3dbag-2026.10, copernicus-glo30-2024")
     source_resolution_m: PositiveFloat
-    extent: Extent
+    extent: Extent  # in the analysis CRS of the job (the grid CRS), snapped to VIEW_SNAP_M
     target: TargetGrid | None = None  # None for scenes (mitsuba)
     resampling: Literal["nearest", "bilinear", "cubic", "average"] = "bilinear"
     nodata_fill: str | None = Field(default="fillnodata-100", description="fill rule; None = keep nodata")

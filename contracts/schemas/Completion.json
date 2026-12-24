@@ -191,7 +191,7 @@
       "type": "object"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/Completion.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/Completion.json",
   "properties": {
     "error": {
       "anyOf": [

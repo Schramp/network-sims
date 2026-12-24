@@ -1,0 +1,38 @@
+{
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/Position.json",
+  "description": "WGS84 (EPSG:4326) longitude/latitude in degrees.",
+  "properties": {
+    "accuracy_m": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "horizontal 1-sigma, if known",
+      "title": "Accuracy M"
+    },
+    "lat": {
+      "maximum": 90.0,
+      "minimum": -90.0,
+      "title": "Lat",
+      "type": "number"
+    },
+    "lon": {
+      "maximum": 180.0,
+      "minimum": -180.0,
+      "title": "Lon",
+      "type": "number"
+    }
+  },
+  "required": [
+    "lon",
+    "lat"
+  ],
+  "title": "Position",
+  "type": "object"
+}

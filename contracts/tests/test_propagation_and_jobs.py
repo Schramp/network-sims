@@ -1,13 +1,14 @@
 import pytest
 from pydantic import ValidationError
 
-from conftest import SITE_X, SITE_Y
+from conftest import SITE_LAT, SITE_LON, SITE_X, SITE_Y
 from ns_contracts import (
     CellId,
     Estimate,
     GeodataInputs,
     GridTarget,
     JobRequest,
+    Position,
     PropagationInputs,
     RadioSource,
     TerrainViewRef,
@@ -16,11 +17,13 @@ from ns_contracts import (
 from ns_contracts.propagation import propagation_request
 
 
-def _inputs(grid, signalserver_input, site_extent, max_range_m=15_000.0, x=SITE_X):
+def _inputs(grid, signalserver_input, site_extent, max_range_m=15_000.0):
     view = TerrainViewRef.for_recipe(signalserver_input.recipe_for(site_extent, "ahn5", 5))
     return PropagationInputs(
-        source=RadioSource(site_id="synthetic-1", x=x, y=SITE_Y, height_agl_m=30, frequency_mhz=1815),
-        target=GridTarget(grid=grid, window=grid.window_around(x, SITE_Y, max_range_m)),
+        source=RadioSource(
+            site_id="synthetic-1", position=Position(lon=SITE_LON, lat=SITE_LAT), height_agl_m=30, frequency_mhz=1815
+        ),
+        target=GridTarget(grid=grid, window=grid.window_around(SITE_X, SITE_Y, max_range_m)),
         geodata=GeodataInputs(terrain=view),
         max_range_m=max_range_m,
     )
@@ -42,9 +45,12 @@ def test_job_request_round_trip_keeps_id(grid, signalserver_input, site_extent):
     PropagationInputs.model_validate(again.inputs)
 
 
-def test_terrain_view_must_cover_range(grid, signalserver_input, site_extent):
+def test_terrain_view_must_be_in_grid_crs(grid, signalserver_input):
+    from ns_contracts import Extent
+
+    utm_extent = Extent.around("EPSG:32631", 590_000, 5_767_000, 15_000)
     with pytest.raises(ValidationError):
-        _inputs(grid, signalserver_input, site_extent, max_range_m=40_000)
+        _inputs(grid, signalserver_input, utm_extent)
 
 
 def test_unknown_fields_are_ignored(grid, signalserver_input, site_extent):

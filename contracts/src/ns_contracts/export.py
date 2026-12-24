@@ -16,6 +16,7 @@ from . import artefacts, cells, geodata, grid, jobs, propagation
 from .version import CONTRACT_VERSION
 
 TOP_LEVEL: dict[str, type[BaseModel]] = {
+    "Position": grid.Position,
     "GridSpec": grid.GridSpec,
     "Extent": grid.Extent,
     "ArtefactRef": artefacts.ArtefactRef,

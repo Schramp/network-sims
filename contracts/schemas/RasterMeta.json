@@ -42,11 +42,10 @@
       "type": "object"
     },
     "GridSpec": {
-      "description": "North-up raster grid in RD New. ``x_min``/``y_max`` are pixel edges.\n\nThe origin must lie on the global lattice (a multiple of the pixel size), so\ntwo grids with the same pixel size always align pixel for pixel.",
+      "description": "North-up raster grid in a projected metric CRS. ``x_min``/``y_max`` are pixel edges.\n\nThe origin must lie on the lattice of its CRS (a multiple of the pixel size),\nso two grids in the same CRS with the same pixel size align pixel for pixel.",
       "properties": {
         "crs": {
-          "const": "EPSG:28992",
-          "default": "EPSG:28992",
+          "pattern": "^EPSG:\\d{4,6}$",
           "title": "Crs",
           "type": "string"
         },
@@ -75,6 +74,7 @@
         }
       },
       "required": [
+        "crs",
         "pixel_size_m",
         "x_min",
         "y_max",
@@ -214,7 +214,7 @@
       "type": "object"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/RasterMeta.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/RasterMeta.json",
   "description": "Metadata stored next to every raster artefact. Rasters are Float32 COG.",
   "properties": {
     "bands": {

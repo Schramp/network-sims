@@ -220,7 +220,7 @@
       "type": "string"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/Cell.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/Cell.json",
   "properties": {
     "arfcn": {
       "minimum": 0,

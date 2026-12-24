@@ -3,6 +3,7 @@ from pydantic import ValidationError
 
 from ns_contracts import Extent, TerrainViewRecipe, TerrainViewRef, canonical_json, content_id
 from ns_contracts.geodata import VIEW_SNAP_M
+from ns_contracts.grid import RD_NEW
 
 
 def test_canonical_json_is_order_independent():
@@ -16,8 +17,8 @@ def test_canonical_json_rejects_nan():
 
 
 def test_nearby_sites_share_one_view(signalserver_input):
-    a = signalserver_input.recipe_for(Extent.around(84_420, 451_290, 15_000), "ahn5", 5)
-    b = signalserver_input.recipe_for(Extent.around(83_000, 452_000, 15_000), "ahn5", 5)
+    a = signalserver_input.recipe_for(Extent.around(RD_NEW, 84_420, 451_290, 15_000), "ahn5", 5)
+    b = signalserver_input.recipe_for(Extent.around(RD_NEW, 83_000, 452_000, 15_000), "ahn5", 5)
     assert a.view_id == b.view_id
 
 
@@ -37,7 +38,7 @@ def test_unsnapped_extent_rejected():
     with pytest.raises(ValidationError):
         TerrainViewRecipe(
             layer="ahn-dtm", release="ahn5", source_resolution_m=5,
-            extent=Extent(x_min=1, y_min=0, x_max=VIEW_SNAP_M, y_max=VIEW_SNAP_M),
+            extent=Extent(crs=RD_NEW, x_min=1, y_min=0, x_max=VIEW_SNAP_M, y_max=VIEW_SNAP_M),
             target={"crs": "EPSG:4326", "resolution": 0.000045, "unit": "deg"},
             format="esri-ascii",
         )
@@ -58,3 +59,10 @@ def test_scene_view_has_no_target(site_extent):
             target={"crs": "EPSG:28992", "resolution": 1, "unit": "m"},
             format="mitsuba",
         )
+
+
+def test_view_declares_vertical_datum(signalserver_input, site_extent):
+    r = signalserver_input.recipe_for(site_extent, "ahn5", 5)
+    assert r.target.vertical_datum == "native"
+    nap = r.model_copy(update={"target": r.target.model_copy(update={"vertical_datum": "EPSG:5709"})})
+    assert nap.view_id != r.view_id

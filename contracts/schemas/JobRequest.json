@@ -9,7 +9,7 @@
       "type": "string"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/JobRequest.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/JobRequest.json",
   "properties": {
     "inputs": {
       "additionalProperties": true,

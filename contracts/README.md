@@ -4,7 +4,7 @@ Shared data contracts for all network-sims components: pydantic v2 models, and J
 
 | Module | Content |
 |---|---|
-| `grid` | `GridSpec` on the global RD lattice (EPSG:28992), `Window`, `Extent` |
+| `grid` | `Position` (WGS84), `GridSpec` / `Extent` in an explicit projected CRS on its lattice, `Window`, `utm_epsg` |
 | `cells` | `Site`, `Cell`, `CellId`, `Estimate` (value + distribution + source), antenna patterns |
 | `artefacts` | `ArtefactRef` (content-addressed), `RasterMeta`, `Band`, `Provenance` |
 | `geodata` | terrain sharing: `TerrainViewRecipe` (view id = recipe hash), `TerrainViewRef`, `TerrainInput` declared by adapters |

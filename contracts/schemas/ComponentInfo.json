@@ -16,6 +16,7 @@
       "properties": {
         "crs": {
           "description": "EPSG code of the view, e.g. EPSG:4326, EPSG:32631, EPSG:28992",
+          "pattern": "^EPSG:\\d{4,6}$",
           "title": "Crs",
           "type": "string"
         },
@@ -36,6 +37,24 @@
           ],
           "title": "Unit",
           "type": "string"
+        },
+        "vertical_datum": {
+          "anyOf": [
+            {
+              "pattern": "^EPSG:\\d{4,6}$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "native",
+                "ellipsoid"
+              ],
+              "type": "string"
+            }
+          ],
+          "default": "native",
+          "description": "heights of the view: 'native' = as the source (AHN: NAP, EPSG:5709), an EPSG vertical CRS (e.g. EPSG:3855 EGM2008), or 'ellipsoid' (WGS84 h)",
+          "title": "Vertical Datum"
         }
       },
       "required": [
@@ -97,7 +116,7 @@
       "type": "string"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.1.0/ComponentInfo.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.2.0/ComponentInfo.json",
   "description": "GET /info of every component.",
   "properties": {
     "capabilities": {

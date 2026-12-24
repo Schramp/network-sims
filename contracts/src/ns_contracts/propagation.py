@@ -15,7 +15,7 @@ from .artefacts import ArtefactRef
 from .base import Contract
 from .cells import Cell
 from .geodata import TerrainViewRef
-from .grid import Extent, GridSpec, Window
+from .grid import GridSpec, Position, Window
 from .jobs import JobRequest, Priority
 
 JOB_TYPE = "propagation.v1"
@@ -23,8 +23,7 @@ JOB_TYPE = "propagation.v1"
 
 class RadioSource(Contract):
     site_id: str
-    x: float  # RD New
-    y: float
+    position: Position  # WGS84; the adapter projects it into the grid CRS
     height_agl_m: PositiveFloat  # point value or one draw from the cell estimate
     frequency_mhz: PositiveFloat
     cells: list[Cell] | None = None  # only for adapters with needs_pattern
@@ -71,17 +70,16 @@ class PropagationInputs(Contract):
     max_range_m: PositiveFloat = 15_000.0
 
     @model_validator(mode="after")
-    def _check_coverage(self) -> "PropagationInputs":
-        need = Extent.around(self.source.x, self.source.y, self.max_range_m)
-        have = self.geodata.terrain.recipe.extent
-        if (
-            need.x_min < have.x_min
-            or need.y_min < have.y_min
-            or need.x_max > have.x_max
-            or need.y_max > have.y_max
-        ):
-            raise ValueError("terrain view does not cover source ± max_range_m")
+    def _check_crs(self) -> "PropagationInputs":
+        if isinstance(self.target, GridTarget):
+            for name in ("terrain", "clutter", "buildings", "env_class"):
+                ref = getattr(self.geodata, name)
+                if ref is not None and ref.recipe.extent.crs != self.target.grid.crs:
+                    raise ValueError(f"{name} view extent must be in the grid CRS {self.target.grid.crs}")
         return self
+
+    # Coverage (terrain view ⊇ source ± max_range_m) needs a projection and is
+    # checked by the orchestrator/runner with the geodata library.
 
 
 def propagation_request(

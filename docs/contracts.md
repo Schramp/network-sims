@@ -22,8 +22,13 @@ This document covers:
 
 ## 2. Spatial reference and grids
 
-- **Horizontal CRS**: EPSG:28992 (RD New). **Heights**: metres relative to NAP (compound EPSG:7415). Antenna and receiver heights are given **above ground** (`height_agl_m`); the adapter adds ground height from the terrain it uses, so all simulators use the same ground.
-- **Global lattice**: a grid is valid only if its origin is a multiple of its pixel size in RD coordinates. Two grids at the same resolution then always align pixel for pixel, and grids at 5, 10, 25 m nest.
+The contracts work world wide (decision 2026-12-24): every coordinate states its datum, and there are only two kinds of coordinates.
+
+- **Points are WGS84** (`Position {lon, lat, accuracy_m}`, EPSG:4326): sites, measurements, hypotheses, evidence. That is what GPS, operators and foreign data deliver, and it needs no case-specific choice.
+- **Grids and extents are in a stated projected CRS** (`crs: "EPSG:<code>"`, metres), the **analysis CRS** of a case. Rule: the national grid where one exists and the terrain source uses it (NL: EPSG:28992 RD New, the CRS of AHN, so no resampling of the LiDAR), otherwise the UTM zone of the case centre (`utm_epsg(lat, lon)`). A case that crosses a border uses one CRS for all its grids. Ray tracers and LR maps need metres, so a lat/lon grid is never an analysis grid.
+- **Lattice per CRS**: a grid is valid only if its origin is a multiple of its pixel size in its CRS. Grids in the same CRS and resolution align pixel for pixel; 5, 10, 25 m nest.
+- **Heights**: antenna and receiver heights are **above ground** (`height_agl_m`), so no vertical datum is needed in cells or jobs; the adapter adds the ground height from its terrain view. Terrain views state their **vertical datum** (`native` = as the source, e.g. NAP EPSG:5709 for AHN; an EPSG vertical CRS such as EGM2008 EPSG:3855; or `ellipsoid`). Simulators that compare heights between sources (e.g. GPS ellipsoidal height vs terrain) must request a view in a known datum.
+- **Datum realisations**: WGS84 and ETRS89 differ by ~0.9 m in Europe in 2026 (plate motion). Below the 5 m grid and GPS accuracy, so EPSG:4326 positions are taken as is; transformations into the analysis CRS use pyproj with the official grids (NL: RDNAPTRANS 2018) inside the geodata library. The contracts package itself does no transformations and stays dependency-free.
 - **GridSpec**: `{crs, pixel_size_m, x_min, y_max, width, height}` (north-up, pixel edges, not centres).
 - **Window**: a sub-rectangle of a GridSpec (`col_off, row_off, width, height`). Per-cell outputs cover only the window around their site (out to `max_range_m`) instead of the whole case grid.
 
@@ -31,7 +36,7 @@ This document covers:
 
 | Type | Content | Notes |
 |---|---|---|
-| `Site` | position (RD x, y), ground height NAP (optional, informative), site id | Several cells share one site |
+| `Site` | WGS84 `Position`, ground height (optional, informative), site id | Several cells share one site |
 | `Cell` | identity (MCC, MNC, ECI/NCI, PCI, EARFCN/NR-ARFCN, technology), `site` ref, `height_agl_m`, `azimuth_deg`, `tilt_deg` (electrical + mechanical), `pattern` ref, `rs_power_dbm` (per reference signal), validity interval | Every estimated attribute is a **distribution** `{value, spread, dist, source}` (see `docs/components/cell-registry.md`). Simulators receive one draw or the point value; the draw is part of the job inputs |
 | `AntennaPattern` | id + either parametric (3GPP TR 36.814: `phi3db_deg`, `theta3db_deg`, `a_max_db`, `sla_v_db`) or tabulated (H/V cuts, 1° steps) | Content-addressed; the link-budget step applies it |
 | `GridSpec`, `Window` | section 2 | |
@@ -163,7 +168,7 @@ Converting AHN per job is slow and wasteful, while copying a national dataset to
                            │  geodata service (only writer of canonical data)
                            ▼
    ┌──────────── artefact store (S3-compatible: DO Spaces, MinIO locally) ────────────┐
-   │ canonical/  ahn-dtm/<release>/<res>/<tile>.tif     (RD, NAP, COG, immutable)      │
+   │ canonical/  ahn-dtm/<release>/<res>/<tile>.tif     (native CRS + datum, COG)       │
    │             ahn-dsm/…  buildings/3dbag/<release>/<tile>.fgb  landcover/…  class/… │
    │ views/      sha256:<recipe-hash>.{tif,asc,sdf,xml}  (derived, immutable, cached)  │
    └───────────────────────────────────────────────────────────────────────────────────┘
@@ -175,15 +180,15 @@ Converting AHN per job is slow and wasteful, while copying a national dataset to
           crc-covlib   Signal-Server   Sionna RT …   (containers on the same node)
 ```
 
-1. **Canonical layers.** The geodata service fetches AHN (DTM and DSM), 3D BAG, WorldCover and derived layers (nDSM = DSM − DTM as obstacle height, environment class) once, fills nodata, and stores them as COG tiles in RD/NAP on a fixed tile grid: tile size = 2000 px × pixel size (5 m → 10 km tiles, 0.5 m → 1 km tiles), aligned to the global lattice. Each layer has a **release** (`ahn4`, `ahn5`, `3dbag-2026.10`), and tiles are never overwritten: a new AHN release is a new path. A manifest per layer release lists tiles and their hashes.
+1. **Canonical layers.** The geodata service fetches AHN (DTM and DSM), 3D BAG, WorldCover and derived layers (nDSM = DSM − DTM as obstacle height, environment class) once, fills nodata, and stores them as COG tiles in the source's native CRS and vertical datum (AHN: RD/NAP; Copernicus DEM outside NL: EPSG:4326/EGM2008) on a fixed tile grid: tile size = 2000 px × pixel size (5 m → 10 km tiles, 0.5 m → 1 km tiles), aligned to the global lattice. Each layer has a **release** (`ahn4`, `ahn5`, `3dbag-2026.10`), and tiles are never overwritten: a new AHN release is a new path. A manifest per layer release lists tiles and their hashes.
 
 2. **Terrain views (recipes).** A simulator does not ask for "AHN" but for a **view**: a small, deterministic recipe
 
    ```
    TerrainViewRecipe {
      layer: "ahn-dtm", release: "ahn5", source_res_m: 5,
-     extent: {crs: EPSG:28992, x_min, y_min, x_max, y_max},     // snapped outward to the 10 km tile lattice
-     target: {crs: "EPSG:4326", res: "0.000045deg", square: true},
+     extent: {crs: <analysis CRS>, x_min, y_min, x_max, y_max}, // snapped outward to the 10 km lattice of that CRS
+     target: {crs: "EPSG:4326", res: "0.000045deg", square: true, vertical_datum: "native"},
      resampling: "bilinear", nodata_fill: "fillnodata-100",
      format: "esri-ascii" | "cog" | "sdf" | "npy" | "mitsuba",
      tool_versions: {gdal: "3.8.4"}

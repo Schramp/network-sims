@@ -15,6 +15,7 @@ from pydantic import Field, model_validator
 
 from .artefacts import ArtefactRef
 from .base import Contract
+from .grid import Position
 
 
 class Source(str, Enum):
@@ -63,9 +64,8 @@ class CellId(Contract):
 
 class Site(Contract):
     id: str
-    x: float  # RD New
-    y: float
-    ground_nap_m: float | None = None  # informative; adapters take ground from the terrain view
+    position: Position  # WGS84
+    ground_height_m: float | None = None  # informative only; adapters take ground from the terrain view
 
 
 class Pattern3GPP(Contract):

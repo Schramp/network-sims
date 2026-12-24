@@ -14,14 +14,16 @@ from ns_contracts import (
     Layer,
     ViewFormat,
 )
+from ns_contracts.grid import RD_NEW
 
-# Synthetic site near Ypenburg (RD); no real operator data in tests.
-SITE_X, SITE_Y = 84_420.0, 451_290.0
+# Synthetic site near Ypenburg; no real operator data in tests.
+SITE_LON, SITE_LAT = 4.3584, 52.0454
+SITE_X, SITE_Y = 84_420.0, 451_290.0  # same point in RD New (projection is done by geodata, not here)
 
 
 @pytest.fixture
 def grid() -> GridSpec:
-    return GridSpec.covering(70_000, 440_000, 100_000, 465_000, pixel_size_m=5)
+    return GridSpec.covering(RD_NEW, 70_000, 440_000, 100_000, 465_000, pixel_size_m=5)
 
 
 @pytest.fixture
@@ -51,4 +53,4 @@ def cell() -> Cell:
 
 @pytest.fixture
 def site_extent() -> Extent:
-    return Extent.around(SITE_X, SITE_Y, 15_000)
+    return Extent.around(RD_NEW, SITE_X, SITE_Y, 15_000)

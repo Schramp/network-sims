@@ -3,7 +3,7 @@
 from .artefacts import ArtefactKind, ArtefactRef, Band, Provenance, Quantity, RasterMeta
 from .cells import Cell, CellId, Estimate, Pattern3GPP, PatternTabulated, Site, Source, Technology
 from .geodata import Layer, TargetGrid, TerrainInput, TerrainViewRecipe, TerrainViewRef, ViewFormat
-from .grid import Extent, GridSpec, Window
+from .grid import RD_NEW, WGS84, Extent, GridSpec, Position, Window, utm_epsg
 from .hashing import bytes_id, canonical_json, content_id
 from .jobs import (
     ClaimRequest,
