@@ -11,7 +11,7 @@ Country-neutral: register columns come from a mapping YAML, network priors from
 a profile YAML. Needs GDAL (run inside the geodata image).
 
   python3 generate.py --register antennes.gpkg --mapping nl-antenneregister.yaml \
-      --profile profile-nl-lte.yaml --bbox 77000,444000,92000,459000 --seed 1 --out ypenburg
+      --profile profile-nl-lte.yaml --circle 84420,451290,5000 --seed 1 --out ypenburg-r5km
 """
 
 from __future__ import annotations
@@ -165,22 +165,31 @@ def main() -> None:
     ap.add_argument("--register", required=True)
     ap.add_argument("--mapping", required=True)
     ap.add_argument("--profile", required=True)
-    ap.add_argument("--bbox", required=True, help="xmin,ymin,xmax,ymax in the register CRS")
+    area = ap.add_mutually_exclusive_group(required=True)
+    area.add_argument("--bbox", help="xmin,ymin,xmax,ymax in the register CRS")
+    area.add_argument("--circle", help="x,y,radius_m in the register CRS (installations within the radius)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", required=True, help="output path prefix")
     a = ap.parse_args()
 
     mapping = yaml.safe_load(Path(a.mapping).read_text())
     profile = yaml.safe_load(Path(a.profile).read_text())
-    bbox = tuple(float(v) for v in a.bbox.split(","))
-    rows = read_register(a.register, mapping, bbox)
+    if a.circle:
+        cx, cy, r = (float(v) for v in a.circle.split(","))
+        bbox = (cx - r, cy - r, cx + r, cy + r)
+        rows = [row for row in read_register(a.register, mapping, bbox) if math.hypot(row["x"] - cx, row["y"] - cy) <= r]
+        area_desc = {"crs": mapping["crs"], "circle": [cx, cy, r]}
+    else:
+        bbox = tuple(float(v) for v in a.bbox.split(","))
+        rows = read_register(a.register, mapping, bbox)
+        area_desc = {"crs": mapping["crs"], "bbox": bbox}
     sites, cells = generate(rows, profile, mapping["crs"], a.seed)
 
     truth = {
         "generator": "tools/synthetic_cells/generate.py",
         "seed": a.seed,
         "register_sha256": hashlib.sha256(Path(a.register).read_bytes()).hexdigest(),
-        "bbox": {"crs": mapping["crs"], "values": bbox},
+        "area": area_desc,
         "profile": profile,
         "register_rows_in_bbox": len(rows),
         "sites": [s.model_dump(mode="json", exclude_none=True) for s in sites],
@@ -199,7 +208,7 @@ def main() -> None:
     per_op = {}
     for c in cells:
         per_op.setdefault(c.id.mnc, set()).add(c.site_id)
-    print(f"{len(rows)} register installations in bbox -> {len(lte_rows)} with 4G at {n_loc} locations, {len(sites)} operator sites, "
+    print(f"{len(rows)} register installations in area -> {len(lte_rows)} with 4G at {n_loc} locations, {len(sites)} operator sites, "
           f"{len(cells)} cells; "
           + ", ".join(f"MNC {k}: {len(v)} sites" for k, v in sorted(per_op.items())))
 

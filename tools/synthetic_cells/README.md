@@ -14,7 +14,7 @@ Run inside the geodata image (GDAL + contracts):
 ```sh
 docker run --rm -v "$PWD/tools/synthetic_cells:/t:ro" -v /path/to/register:/reg:ro -v /path/to/out:/out -w /t \
   ghcr.io/schramp/network-sims-geodata:latest python3 generate.py --register /reg/antennes.gpkg \
-  --mapping nl-antenneregister.yaml --profile profile-nl-lte.yaml --bbox 77000,444000,92000,459000 --seed 1 --out /out/ypenburg-seed1
+  --mapping nl-antenneregister.yaml --profile profile-nl-lte.yaml --circle 84420,451290,5000 --seed 1 --out /out/ypenburg-r5km-seed1
 ```
 
 Generated lists are not committed (they are derived data; keep them with the internal data).
