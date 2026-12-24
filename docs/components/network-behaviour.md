@@ -19,23 +19,21 @@ Where propagation answers "how strong is each cell here?", this component answer
 | Layer / RAT priority | Idle phones camp on the highest-priority band/RAT that is good enough, not on the strongest cell (TS 36.304 / 38.304 absolute-priority reselection) | Per operator × band priority and thresholds; unknown → prior, calibrated from measurements |
 | Offsets and hysteresis | Qhyst, Qoffset, A3 offset, cell individual offset, time-to-trigger shift borders | Parameter distributions per operator × band × environment |
 | History / movement | Hysteresis makes the serving cell depend on where the phone came from | Static mode: average over approach directions. Dynamic mode: trajectories |
-| RRC state + CDR event type | Idle: camped cell at connection set-up. Connected: serving cell after handovers. Voice CDRs may carry start and end cell; data records carry location at bearer set-up or update | Context parameter per evidence item (see event table) |
+| RRC state | Idle: camped cell (reselection rules). Connected: serving cell after handovers. CDRs do not say which state applied | Mixture over states with calibrated weights (CDR); wiretap sequences contain both kinds of transition |
 | Device | Supported bands/RATs, measurement error, vendor implementation | Device offset and capability set; marginalised unless known |
 | Network state | Load balancing, outages, maintenance, temporary sites | Parameter uncertainty plus an "unexplained" floor |
 | 5G NSA / SA | NSA: the CDR usually shows the LTE anchor cell, not the NR cell. SA: NR cell recorded | Context: network mode per operator and date |
 | Carrier aggregation | Record shows primary cell (PCell) | PCell selection only |
 | Indoor / outdoor | Building entry loss (tens of dB) changes which cell wins | Hypothesis attribute or marginalised with a prior |
 
-## CDR event semantics (context per evidence item)
+## Evidence sources
 
-| Event | Phone state that decides the cell | Cell(s) in record |
+| Source | Content | Consequence for the model |
 |---|---|---|
-| Outgoing / incoming call (CS or VoLTE) | Idle → connection set-up; then connected | Start cell, sometimes end cell |
-| SMS | Idle → short connection | Cell at set-up |
-| Data session / bearer | Idle → connected; location updates during session | Cell at set-up, interim updates |
-| Location / tracking-area update | Idle | Camped cell |
+| **CDR** (historical, from operator) | Time + cell ID only. No event type, no timing advance | Phone state (idle vs connected) at each record is unknown → marginalise over a calibrated state mixture. Records are sparse snapshots |
+| **Lawful interception (wiretap) location info** | Time + cell ID for **every location update / cell change** while the tap is active | Dense sequence: cell changes (handovers / reselections) and dwell times are informative. Needs a sequence model, not independent snapshots |
 
-Exact semantics differ per operator and CDR type; the evidence-ingest component tags each item, this component maps tag → state model. Unknown semantics are a documented assumption.
+Timing advance is in general **not available** in casework and is not used by the case lane.
 
 ## Modes and API
 
@@ -45,7 +43,8 @@ All modes use the same RSRP realisations (the component owns the randomness), so
 |---|---|---|---|
 | `marginal` | fusion rasters + profile + context | P(c \| x) raster per cell | UI (coverage / best-server display), LR engine fast path |
 | `joint_likelihood` | evidence set (cells, times, event types) + grid | P(E \| x) raster, computed as E over realisations of Π P(cᵢ \| x, realisation) | LR engine (stationary hypotheses) |
-| `sample` | trajectory or location + time window | synthetic event sequences | LR engine (trajectory hypotheses), validation |
+| `sequence_likelihood` | time-ordered cell sequence (wiretap) + motion model + hypothesis constraints | P(sequence \| hypothesis), computed with a hidden Markov model: hidden state = (grid location, serving cell) so hysteresis is kept; transition = motion model (speed prior, road network optional) + reselection / handover rules; emission = observed cell | LR engine (wiretap, moving phone) |
+| `sample` | trajectory or location + time window | synthetic event sequences (CDR-like or wiretap-like) | validation, LR engine fallback |
 
 Probabilities are never exactly zero: output is a mixture with a small calibrated "unexplained" probability ε (registry errors, unmodelled effects). Without it a single unexpected record gives LR 0 or ∞.
 
@@ -85,6 +84,7 @@ In the validation lane, per operator × band × environment, on held-out areas:
 
 ## Open questions
 
-- Which CDR types and fields Dutch operators deliver in casework (start/end cell, ULI updates, timing advance) → defines the context table.
-- Whether Network Survey `PhoneState` messages reveal RRC state (idle vs connected), needed to separate the two selection regimes in calibration.
+- Whether Network Survey `PhoneState` messages reveal RRC state (idle vs connected), needed to calibrate the two selection regimes and the state mixture for CDRs.
+- Which motion model to use in `sequence_likelihood` (free movement with speed prior vs road / rail network) and how that choice is reported.
+- Wiretap location updates in practice: which events produce one (every reselection, only tracking-area updates, handovers in connected mode?) → defines the emission model. Validate with survey tracks converted to wiretap-like sequences.
 - 5G: no NR records in the sample of the reference dataset; NSA anchor behaviour must be calibrated from LTE records plus operator network-mode history.

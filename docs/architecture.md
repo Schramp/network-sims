@@ -35,6 +35,7 @@ One Bayesian model ties both together. The simulated RSRP field per cell is a Ga
 | 2026-12-24 | Component APIs: **REST + JSON** (OpenAPI per component), async job pattern for long work. |
 | 2026-12-24 | Propagation: **no own simulator**; integrate existing ones, one container each, behind one adapter contract. Shortlist and ensemble design in `docs/components/propagation.md`. |
 | 2026-12-24 | Network behaviour owns the randomness (RSRP realisations) and returns P(E \| x) jointly for an evidence set, not only per-cell marginals. Design in `docs/components/network-behaviour.md`. |
+| 2026-12-24 | Evidence: CDRs carry only time + cell ID (no event type, no TA). Wiretap location info gives every cell change while active → sequence (HMM) model. Timing advance not used in the case lane. |
 | 2026-12-24 | Deployment: **docker-compose** for now. Keep components stateless and configured via environment so a later move to Kubernetes stays possible. |
 
 ## Principles
@@ -123,7 +124,7 @@ flowchart LR
 | 3 | **Propagation model** | Existing simulators wrapped by adapters; predicted path loss or RSRP per cell per pixel. Several may run per case. Details: `docs/components/propagation.md` | `Cell` + grid + geodata → path loss / RSRP raster (+ optional σ) | crc-covlib; Sionna / Sionna RT; Quadriga-Lib; SPLAT!; Signal-Server; ns-3 + 5G-LENA |
 | 3b | **Radio-map fusion** | Bayesian combination of one or more bias-corrected simulator outputs (ensemble, with between-simulator error covariance from the profile) and, when present, case measurements. One simulator and no measurements: pass-through (posterior = prior). Corrects for device offset between measuring handset and suspect handset (from profile) | RSRP prior (mean + σ) + profile + optional `Measurement[]` → posterior mean + σ rasters | Pass-through; constant shift per cell (bias only); GP / kriging on residuals (linear-Gaussian, uses profile covariance); hierarchical Bayesian model / Bayesian network (e.g. PyMC) jointly over propagation and selection parameters |
 | 4 | **Network-behaviour model** | From fusion output to the likelihood of observed cells: P(c \| x, context) and joint P(E \| x) for an evidence set (handles same-place dependence), plus event-sequence sampling along trajectories. Models layer priorities, offsets, hysteresis, RRC state per CDR event type, 5G NSA anchor, ε floor. Details: `docs/components/network-behaviour.md` | fusion rasters + profile + evidence/context → probability / likelihood rasters, or synthetic sequences | Geometry classifier (NFI cellsite pattern, baseline); mobloc signal dominance (EUPL, R); rule-based Monte Carlo (own, main); learned selection model; ns-3 LENA (reference) |
-| 5 | **Evidence / CDR ingest** | Parse CDRs, resolve cell IDs against the registry at event time | operator CDR files → `Evidence` | Per-operator / per-format parsers |
+| 5 | **Evidence ingest** | Parse CDRs (time + cell ID) and lawful-interception location updates (every cell change), resolve cell IDs against the registry at event time | operator CDR files, wiretap location exports → `Evidence` | Per-source / per-format parsers |
 | 6 | **LR engine** | Hypotheses (points, areas, priors, time windows, trajectories) → integrate P(E \| x) from network behaviour over each hypothesis → LR; LR maps (flagged investigative); calibration mapping and bounds from profile | likelihood rasters + hypotheses + profile → LR / LR raster + report data | Area integration (stationary); trajectory-aware (via network-behaviour `sample`) |
 
 ### Calibration & validation lane (offline)
@@ -152,7 +153,6 @@ flowchart LR
 | Propagation bias and σ per environment class × band | RSRP of serving **and neighbour** cells vs simulated RSRP | Propagation model |
 | Shadowing correlation distance (and cross-site correlation) | Spatial variogram of RSRP residuals | Network-behaviour model, LR engine (dependence) |
 | Cell-selection parameters (layer priority, offsets, hysteresis) | Serving flag vs RSRP of all visible cells | Network-behaviour model |
-| Timing-advance error model | TA vs GPS distance to site | LR engine (when CDRs carry TA) |
 | LR calibration mapping and bounds | Validation runs | LR engine |
 
 ### Case-measurement caveats
@@ -173,7 +173,7 @@ Defined once in a `contracts/` package (JSON Schema / OpenAPI), versioned:
 - **Raster artefact**: COG URI + GridSpec + band meaning (RSRP dBm, σ dB, probability, log10 LR) + provenance.
 - **StatisticsProfile**: parameter sets keyed by environment class × band × technology (× operator), simulator implementation + version it is valid for, source campaigns, validation report ref.
 - **Measurement**: time, position + accuracy, device, cell identity, RSRP/RSRQ/SNR/TA, serving flag, environment class, purpose (`calibration` / `case`). Calibration and case measurements use the same schema.
-- **Evidence**: events (time, cell identity, event type, source).
+- **Evidence**: time-ordered events (time, cell identity), with source type `cdr` (sparse snapshots) or `intercept` (every cell change while the tap is active).
 - **Hypothesis**: point, polygon, or prior raster, with time window. LR-map mode is a separate request type, flagged investigative.
 - **Provenance**: role, implementation + version, parameters, input hashes, output hash, timestamp.
 
