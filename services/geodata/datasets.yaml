@@ -1,0 +1,61 @@
+# Dataset catalogue of the geodata service. This file is configuration, not code:
+# adding an area or country means adding entries here (and, if needed, a fetcher kind).
+# Each entry = one immutable product (TerrainDataset) + how to fetch it.
+# A new source release / snapshot gets a new id.
+
+datasets:
+  - dataset:
+      id: nl-ahn-pdok-2026-12-dtm-5m
+      layer: dtm
+      crs: EPSG:28992
+      crs_kind: projected
+      vertical_datum: EPSG:5709        # NAP
+      resolution: 5
+      unit: m
+      coverage: {lon_min: 3.2, lat_min: 50.7, lon_max: 7.3, lat_max: 53.6}
+      licence: CC0-1.0 (AHN via PDOK)
+      priority: 10
+    fetch:
+      kind: wcs
+      url: https://service.pdok.nl/rws/ahn/wcs/v1_0
+      coverage_id: dtm_05m
+      native_resolution: 0.5
+      max_request_px: 1000             # PDOK limits request size; tiles are fetched in chunks
+      nodata: 3.4028234663852886e+38
+
+  - dataset:
+      id: nl-ahn-pdok-2026-12-dsm-5m
+      layer: dsm
+      crs: EPSG:28992
+      crs_kind: projected
+      vertical_datum: EPSG:5709
+      resolution: 5
+      unit: m
+      coverage: {lon_min: 3.2, lat_min: 50.7, lon_max: 7.3, lat_max: 53.6}
+      licence: CC0-1.0 (AHN via PDOK)
+      priority: 10
+    fetch:
+      kind: wcs
+      url: https://service.pdok.nl/rws/ahn/wcs/v1_0
+      coverage_id: dsm_05m
+      native_resolution: 0.5
+      max_request_px: 1000
+      nodata: 3.4028234663852886e+38
+
+  # Global fallback. Copernicus GLO-30 is a surface model (buildings, trees), hence layer dsm.
+  - dataset:
+      id: copernicus-glo30-2024-dsm
+      layer: dsm
+      crs: EPSG:4326
+      crs_kind: geographic
+      vertical_datum: EPSG:3855        # EGM2008
+      resolution: 0.000277777777777778 # 1 arc-second
+      unit: deg
+      coverage: {lon_min: -180, lat_min: -90, lon_max: 180, lat_max: 90}
+      licence: Copernicus DEM GLO-30 licence (free, attribution)
+      priority: 0
+    fetch:
+      kind: url_template
+      tile_size: 1.0                   # degrees, the source's own tiling
+      # {ns}{lat:02d} / {ew}{lon:03d}: south-west corner of the 1° tile
+      url: https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_{ns}{lat:02d}_00_{ew}{lon:03d}_00_DEM/Copernicus_DSM_COG_10_{ns}{lat:02d}_00_{ew}{lon:03d}_00_DEM.tif

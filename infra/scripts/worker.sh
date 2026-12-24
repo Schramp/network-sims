@@ -4,6 +4,7 @@
 #   worker.sh up [size] [image] [ttl_hours]   create worker, wait until ready (default ttl 4 h)
 #   worker.sh extend [hours]      keep the worker alive until [hours] (default 4) from now
 #   worker.sh ssh [cmd...]        ssh into worker (or run a command)
+#   worker.sh sync                copy the repo copy on the control host (~/network-sims) to /work/network-sims on the worker
 #   worker.sh status              show worker IP / state
 #   worker.sh down                destroy worker
 #   worker.sh watchdog            destroy any network-sims droplet older than its TTL tag (for cron)
@@ -35,6 +36,13 @@ worker_ip() { tf output -no-color -raw ipv4 2>/dev/null | grep -E '^[0-9.]+$' ||
 ssh_worker() {
   ssh -i "$KEY" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$HOME/.ssh/known_hosts_network_sims" \
       -o ConnectTimeout=10 "root@$(worker_ip)" "$@"
+}
+
+cmd_sync() {
+  local src="${SYNC_SRC:-$HERE/../..}"
+  rsync -az --delete --exclude .git --exclude .venv --exclude __pycache__ --exclude .terraform --exclude '*.tfstate*' \
+    -e "ssh -i $KEY -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$HOME/.ssh/known_hosts_network_sims" \
+    "$src/" "root@$(worker_ip):/work/network-sims/"
 }
 
 cmd_up() {
@@ -104,6 +112,7 @@ case "${1:-}" in
   up)       shift; cmd_up "$@" ;;
   down)     cmd_down ;;
   ssh)      shift; ssh_worker "$@" ;;
+  sync)     cmd_sync ;;
   status)   cmd_status ;;
   extend)   shift; cmd_extend "$@" ;;
   watchdog) cmd_watchdog ;;
