@@ -40,6 +40,7 @@ One Bayesian model ties both together. The simulated RSRP field per cell is a Ga
 | 2026-12-24 | A CDR is the outcome of a user action: one cell out of all operator cells active at t (the CDR exists, so there was coverage). Likelihood is categorical: the signals of the cells *not* used count as much as that of the used cell, not a coverage footprint. Design in `docs/components/lr-engine.md`. |
 | 2026-12-24 | Cell registry: operator gives cell ID, X, Y, azimuth. Height, power, band from Antenneregister match or priors; generic 3GPP pattern (120° sector); down-tilt by geometric rule (beam hits ground at f × distance to nearest neighbouring site, f calibrated). Design in `docs/components/cell-registry.md`. |
 | 2026-12-24 | Analyst can export inferred cell settings, correct them (spreadsheet or GUI) and re-import; corrections are a versioned, audited override layer with highest precedence; report lists overrides and LR with/without them. |
+| 2026-12-24 | Calibration & validation lane: spatial block folds (FIT / CALIBRATE-LR / TEST), simulation at measurement points, profile fits per environment × band, synthetic single-CDR cases with x₀ placed randomly inside H1, metrics at propagation / serving / LR level. Design in `docs/components/calibration-validation.md`. |
 | 2026-12-24 | Deployment: **docker-compose** for now. Keep components stateless and configured via environment so a later move to Kubernetes stays possible. |
 
 ## Principles

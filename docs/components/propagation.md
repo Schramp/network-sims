@@ -43,7 +43,7 @@ We do **not** build a propagation simulator. We integrate existing ones, each in
 
 Every simulator container implements the common component endpoints (`/info`, `/jobs`, `/jobs/{id}`, `/health`) and one job type:
 
-**Request**: `Cell[]` (one or more sectors), `GridSpec`, receiver height, geodata references, model options (implementation-specific, passed through and recorded in provenance).
+**Request**: `Cell[]` (one or more sectors), either a `GridSpec` (grid mode, case lane) or a list of points (points mode, calibration at measurement positions), receiver height, geodata references, model options (implementation-specific, passed through and recorded in provenance).
 
 **Response** per cell: Float32 COG raster + metadata:
 
