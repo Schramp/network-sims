@@ -454,7 +454,7 @@
       "type": "object"
     },
     "PointsTarget": {
-      "description": "Calibration: table artefact of (id, x, y) in RD New.",
+      "description": "Points mode (calibration, measurement positions): table artefact, CSV with header ``id,lon,lat``\n(WGS84). The result is a CSV ``id,<quantity>`` in the same order; points beyond max_range_m get nodata.",
       "properties": {
         "mode": {
           "const": "points",
