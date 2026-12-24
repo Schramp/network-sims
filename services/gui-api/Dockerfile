@@ -1,5 +1,7 @@
 # gui-api: backend for the web UI + static frontend. Build context: repository root.
 FROM python:3.12-slim
+# rasterio wheels bundle GDAL but link the system expat
+RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*
 COPY contracts /src/contracts
 COPY libs/linkbudget /src/linkbudget
 COPY services/gui-api /src/gui-api
