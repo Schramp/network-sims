@@ -17,7 +17,7 @@ resource "digitalocean_droplet" "worker" {
   user_data = file("${path.module}/cloud-init.yaml")
 
   lifecycle {
-    ignore_changes = [user_data]
+    ignore_changes = [user_data, tags]
   }
 }
 

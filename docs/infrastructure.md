@@ -43,12 +43,35 @@ watchdog (cron): destroy workers past TTL
 - GPU droplet sizes and regions available at run time (check before first use; EU availability may be limited).
 - Whether the control host itself stays the always-on part of the platform (orchestrator, case store, UI) or only a data and job host.
 
+## Code deployment
+
+- This repository holds all code: infrastructure (OpenTofu, scripts), component sources, compose files.
+- **Control host** receives the infra part (`infra/`) and runs OpenTofu, `worker.sh` and the watchdog.
+- **Workers** receive the runtime part (compose files, job scripts) and pull component images.
+- **Docker images** are built by GitHub Actions on push and published to a container registry (GitHub Container Registry); workers only pull. Images contain code only, never data.
+- Requires pushing the repo to GitHub (currently held back by decision).
+
+## Name for the GUI (planned)
+
+When a worker runs the GUI, point `networkgui.schramp.com` at it via the DNS provider's API (name.com, as in the existing control-host scripts), and remove or park the record on `down`. Before exposing the GUI under a public name: TLS, authentication, and preferably an IP allowlist, because case data passes through it.
+
+## GUI access (planned)
+
+```
+browser ──https──► Caddy (TLS, Let's Encrypt) ──► oauth2-proxy (Google login + email allowlist) ──► GUI + API
+```
+
+- oauth2-proxy (MIT, upstream image) guards GUI and API alike; nothing reaches the app without a Google login from an allowlisted address.
+- Google OAuth client (web application) with redirect URI `https://<gui-host>/oauth2/callback`, scopes `openid email`, consent screen in testing mode with test users.
+- Client ID / secret and the allowlist live on the control host (mode 600) and reach the worker as environment variables; never in git.
+
 ## Usage (implemented: `infra/`)
 
 On the control host (OpenTofu in `~/bin/tofu`; token in `~/.config/network-sims/do_token`, mode 600, or `$DIGITALOCEAN_TOKEN`; dedicated key `~/.ssh/network_sims_worker`):
 
 ```
-infra/scripts/worker.sh up [size] [image]   # default s-1vcpu-1gb / ubuntu-24-04-x64; waits for cloud-init
+infra/scripts/worker.sh up [size] [image] [ttl] # default s-1vcpu-1gb / ubuntu-24-04-x64 / 4 h; waits for cloud-init
+infra/scripts/worker.sh extend [hours]       # rolling: keep alive until [hours] (default 4) from now; run while developing
 infra/scripts/worker.sh ssh [cmd...]
 infra/scripts/worker.sh status
 infra/scripts/worker.sh down

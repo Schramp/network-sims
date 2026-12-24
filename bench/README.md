@@ -20,3 +20,24 @@ Observations:
 - Rough cost: a case area with a few hundred site-band combinations takes minutes; a national run of ~25–30k site-band combinations per operator ≈ 20 h ≈ $3 on one worker (larger rural grids cost more).
 
 Worker cost of the whole benchmark: a few cents.
+
+## crc-covlib with AHN 5 m, Ypenburg (2026-12-24)
+
+Terrain: AHN DTM (PDOK WCS, 0.5 m resampled server-side to 5 m), gaps filled, reprojected to UTM 31N (`fetch_ahn.sh`), 15 × 15 km around Ypenburg. Site: Ypenburg, 30 m, 1800 MHz. Longley-Rice unless stated.
+
+| Test | Terrain access | Terrain sampling | Grid | Time (1 grid) | Throughput (8 vCPU) |
+|---|---|---|---|---|---|
+| A | GeoTIFF directory | 5 m | 25 m (400²) | 303 s (free space 284 s) | ~85 grids/h |
+| D | GeoTIFF directory | 10 m | 25 m | 143 s | — |
+| C | **in memory** (`AddCustomTerrainElevData`) | 5 m | 25 m | **19 s** (+3 s load) | — |
+| E | in memory | 10 m | 25 m | 12 s | — |
+| F | in memory | 5 m | 25 m, 8 parallel | 28 s wall | **~1,000 grids/h** |
+| G | in memory | 5 m | 10 m (1000²) | 123 s | ~180 grids/h (est.) |
+| H | in memory | 5 m | 5 m (2000²) | 492 s | ~45 grids/h (est.) |
+
+Findings:
+
+- crc-covlib's GeoTIFF reader is the bottleneck on large high-resolution files (~16× slower than in-memory). **Always pass terrain in memory** (own loader in `crc_covlib_bench.py`; the `crc_covlib.helper.topography` loader cannot be used without the ITU data files because it imports ITU-dependent modules).
+- Results agree between access modes (sample point 126.4–126.6 dB).
+- With in-memory 5 m AHN, a 25 m output grid costs about what the 30 m Copernicus run did (~1,000 vs ~1,400 grids/h). Time scales with the number of output points: 10 m grid ≈ 6×, 5 m grid ≈ 25× the 25 m grid.
+- Suggested default: 5 m AHN terrain, 25 m output grid for area work; 10 m grid where detail matters (urban case areas).

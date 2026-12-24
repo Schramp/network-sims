@@ -43,6 +43,7 @@ One Bayesian model ties both together. The simulated RSRP field per cell is a Ga
 | 2026-12-24 | Calibration & validation lane: spatial block folds (FIT / CALIBRATE-LR / TEST), simulation at measurement points, profile fits per environment × band, synthetic single-CDR cases with x₀ placed randomly inside H1, metrics at propagation / serving / LR level. Design in `docs/components/calibration-validation.md`. |
 | 2026-12-24 | Heavy batch compute (calibration, large simulations, GPU ray tracing) on short-lived DigitalOcean workers created and destroyed with Terraform/OpenTofu; token from environment only; case data not sent to cloud without explicit decision. Design in `docs/infrastructure.md`. |
 | 2026-12-24 | **CPU first**: all shortlisted simulators except ray tracing are CPU-only; Sionna RT runs on CPU (LLVM) for small areas. GPU workers only if CPU proves too slow (GPU ≥ ~$0.76–4/h vs CPU $0.07–0.29/h). |
+| 2026-12-24 | **Repo is the single source of code**: infra part (OpenTofu, `worker.sh`) is deployed to the control host; runtime part (compose files, job scripts) to workers. **Docker images are built by GitHub Actions** and pulled by workers from a registry. |
 | 2026-12-24 | Deployment: **docker-compose** for now. Keep components stateless and configured via environment so a later move to Kubernetes stays possible. |
 
 ## Principles

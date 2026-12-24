@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Short-lived DigitalOcean worker for network-sims batch jobs. Runs on the control host.
 #
-#   worker.sh up [size] [image]   create worker, wait until ready
+#   worker.sh up [size] [image] [ttl_hours]   create worker, wait until ready (default ttl 4 h)
+#   worker.sh extend [hours]      keep the worker alive until [hours] (default 4) from now
 #   worker.sh ssh [cmd...]        ssh into worker (or run a command)
 #   worker.sh status              show worker IP / state
 #   worker.sh down                destroy worker
@@ -37,11 +38,11 @@ ssh_worker() {
 }
 
 cmd_up() {
-  local size="${1:-s-1vcpu-1gb}" image="${2:-ubuntu-24-04-x64}" ip
+  local size="${1:-s-1vcpu-1gb}" image="${2:-ubuntu-24-04-x64}" ttl="${3:-4}" ip
   ip="$(control_ip)"; [[ -n "$ip" ]] || { echo "cannot determine control host IP; set CONTROL_IP" >&2; exit 1; }
   tf init -input=false -upgrade >/dev/null
   tf apply -input=false -auto-approve \
-     -var "size=$size" -var "image=$image" -var "control_host_cidrs=[\"$ip/32\"]"
+     -var "size=$size" -var "image=$image" -var "ttl_hours=$ttl" -var "control_host_cidrs=[\"$ip/32\"]"
   echo "waiting for SSH and cloud-init on $(worker_ip) ..."
   for _ in $(seq 1 60); do
     if ssh_worker test -f /var/lib/network-sims-ready 2>/dev/null; then echo "worker ready: $(worker_ip)"; return 0; fi
@@ -54,6 +55,26 @@ cmd_down() {
   local ip; ip="$(control_ip)"
   tf destroy -input=false -auto-approve -var "control_host_cidrs=[\"${ip:-0.0.0.0}/32\"]"
   rm -f "$HOME/.ssh/known_hosts_network_sims"
+}
+
+cmd_extend() {
+  # Rolling window: keep the worker alive until <hours> (default 4) from now.
+  # TTL tags count hours since creation, so the new TTL = age + hours; older TTL tags are removed.
+  local hours="${1:-4}" id api="https://api.digitalocean.com/v2" auth
+  auth="Authorization: Bearer $DIGITALOCEAN_TOKEN"
+  id="$(tf output -no-color -raw droplet_id 2>/dev/null | grep -E '^[0-9]+$')" || { echo "no worker" >&2; exit 1; }
+  read -r ttl old_tags < <(curl -s -H "$auth" "$api/droplets/$id" | python3 -c "
+import json, sys, math, datetime as dt
+d = json.load(sys.stdin)['droplet']
+age = (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(d['created_at'].replace('Z', '+00:00'))).total_seconds() / 3600
+print(math.ceil(age) + $hours, ','.join(t for t in d['tags'] if t.startswith('network-sims-ttl-')))")
+  local tag="network-sims-ttl-${ttl}h" body="{\"resources\":[{\"resource_id\":\"$id\",\"resource_type\":\"droplet\"}]}"
+  curl -s -o /dev/null -X POST -H "$auth" -H "Content-Type: application/json" -d "{\"name\":\"$tag\"}" "$api/tags"
+  curl -s -o /dev/null -X POST -H "$auth" -H "Content-Type: application/json" -d "$body" "$api/tags/$tag/resources"
+  for t in ${old_tags//,/ }; do
+    [[ "$t" == "$tag" ]] || curl -s -o /dev/null -X DELETE -H "$auth" -H "Content-Type: application/json" -d "$body" "$api/tags/$t/resources"
+  done
+  echo "worker $id: watchdog TTL now ${ttl}h since creation (~${hours}h from now)"
 }
 
 cmd_status() {
@@ -69,7 +90,7 @@ cmd_watchdog() {
 import json, sys, datetime as dt
 now = dt.datetime.now(dt.timezone.utc)
 for d in json.load(sys.stdin).get("droplets", []):
-    ttl = next((int(t.split("-")[-1].rstrip("h")) for t in d["tags"] if t.startswith("network-sims-ttl-")), 4)
+    ttl = max([int(t.split("-")[-1].rstrip("h")) for t in d["tags"] if t.startswith("network-sims-ttl-")] or [4])
     age = (now - dt.datetime.fromisoformat(d["created_at"].replace("Z", "+00:00"))).total_seconds() / 3600
     if age > ttl:
         print(d["id"], d["name"], f"{age:.1f}h>{ttl}h")
@@ -84,6 +105,7 @@ case "${1:-}" in
   down)     cmd_down ;;
   ssh)      shift; ssh_worker "$@" ;;
   status)   cmd_status ;;
+  extend)   shift; cmd_extend "$@" ;;
   watchdog) cmd_watchdog ;;
   *) sed -n '2,10p' "$0"; exit 1 ;;
 esac
