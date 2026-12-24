@@ -4,30 +4,27 @@ Status: draft. Scope: **single CDR point** (time + cell ID).
 
 ## Evidence as the outcome of a user action
 
-A CDR is the network's record of a **user action** (e.g. making a call). Given that the action took place at location x and time t, the network records exactly **one** outcome from a finite set:
+A CDR is the network's record of a **user action** (e.g. making a call). The CDR exists, so there was coverage. Given that the action took place at location x and time t, the network used exactly **one** cell from the candidate set:
 
 ```
-Ω(t) = { c₁, c₂, …, c_K }  ∪  { ∅ }
-        cells of the subscriber's operator      no service / no record
-        active at time t, usable by the device
+Ω(t) = { c₁, c₂, …, c_K }      cells of the subscriber's operator, active at time t, usable by the device
 ```
 
-Observing cell c therefore also means observing **the absence of a CDR with any alternative cell c' ≠ c**. The likelihood is a categorical probability:
+Observing cell c therefore also means observing **that none of the alternative cells c' ≠ c was used**. The likelihood depends not only on the signal of c at x, but equally on the signals of the cells that were *not* used. It is a categorical probability over the candidate cells:
 
 ```
-P(E | x) = P(outcome = c | action at x, t)      with   Σ_{ω ∈ Ω(t)} P(ω | x, t) = 1   at every x
+P(E | x) = P(cell = c | action at x, t)      with   Σ_{c' ∈ Ω(t)} P(c' | x, t) = 1   at every x
 ```
 
 Consequences:
 
 - **Competition counts, not coverage.** A location inside c's coverage area still gives a low likelihood if a stronger competitor (another sector, another band, another site) usually wins there. A "coverage footprint" (is x inside c's area?) ignores this and overstates the evidence.
 - **The competitor set must be complete.** Every cell of the operator active at t, of every band/RAT the device can use, must be in Ω(t). A missing competitor inflates P(c | x) near its site. Completeness of the cell registry at date t is therefore a precondition, and is reported.
-- **The record's existence is evidence too.** P(∅ | x) is the probability that the action produced no record (no service). Locations with poor coverage of all cells get a low P(c | x), even if c is the strongest there.
 - **The action itself cancels** under the assumption that the probability of the action (making a call) does not depend on which hypothesis is true. This assumption is stated in the report; if it does not hold (e.g. activity patterns tied to a place), it belongs in the hypotheses' priors, not in the radio model.
 
 ## Contract with the network-behaviour component
 
-The `marginal` job must return a **complete categorical distribution** over Ω(t) per pixel: one probability raster per candidate cell plus one for ∅, summing to 1 (within tolerance) everywhere, and never exactly 0 (ε floor). The LR engine checks both properties and rejects inputs that violate them.
+The `marginal` job must return a **complete categorical distribution** over Ω(t) per pixel: one probability raster per candidate cell, summing to 1 (within tolerance) everywhere, and never exactly 0 (ε floor). The LR engine checks both properties and rejects inputs that violate them.
 
 ## Hypotheses
 
