@@ -3,6 +3,12 @@
 Radio source = (site, antenna height, frequency): isotropic path loss does not depend on
 azimuth, tilt or power, so the sectors of a site on one carrier share one job ("sectors
 merged"). Operators sharing a mast keep separate jobs (own position and height).
+
+Jobs are independent of the area: each job's grid is the window around its own site
+(site ± range), snapped to the lattice of the analysis CRS. The job id therefore depends
+only on source, terrain view, model options, pixel size and range, and is the same in
+every area, cell list or case containing that source. Windows of different jobs line up
+pixel for pixel on the lattice, so area composites need no resampling.
 """
 
 from __future__ import annotations
@@ -28,6 +34,7 @@ from ns_contracts import (
     Site,
     TerrainDataset,
     TerrainViewRef,
+    Window,
     content_id,
 )
 from ns_contracts.propagation import propagation_request
@@ -69,8 +76,20 @@ class AreaPlan(BaseModel):
         }
 
 
-def area_id(req: AreaRequest) -> str:
-    return content_id(req.model_dump(mode="json", exclude={"priority"}))
+def source_key(position: Position) -> str:
+    """Site label used inside the job: derived from the position, so the job id does not depend on how a
+    cell list names its sites (path loss does not). The real site id stays in the area manifest."""
+    return f"pos:{position.lon:.7f},{position.lat:.7f}"
+
+
+def source_grid(crs: str, x: float, y: float, range_m: float, pixel_size_m: float) -> GridSpec:
+    """Lattice-snapped grid covering a source's range: depends on the source, never on the area."""
+    return GridSpec.covering(crs, x - range_m, y - range_m, x + range_m, y + range_m, pixel_size_m)
+
+
+def area_id(req: AreaRequest, job_ids: list[str]) -> str:
+    """Request + planned jobs: a change in planning (grids, recipes, versions) gives a new area."""
+    return content_id({"request": req.model_dump(mode="json", exclude={"priority"}), "jobs": sorted(job_ids)})
 
 
 def plan_area(
@@ -117,11 +136,14 @@ def plan_area(
     for (site_id, height, freq), cells in sorted(groups.items()):
         x, y = xy[site_id]
         recipe = terrain.recipe_for(dataset, Extent.around(crs, x, y, r), tool_versions=tool_versions)
+        job_grid = source_grid(crs, x, y, r, req.pixel_size_m)
         inputs = PropagationInputs(
-            source=RadioSource(site_id=site_id, position=sites[site_id].position, height_agl_m=height,
+            source=RadioSource(site_id=source_key(sites[site_id].position), position=sites[site_id].position,
+                               height_agl_m=height,
                                frequency_mhz=freq),
             receiver=Receiver(height_agl_m=req.receiver_height_m),
-            target=GridTarget(grid=grid, window=grid.window_around(x, y, r)),
+            target=GridTarget(grid=job_grid, window=Window(col_off=0, row_off=0, width=job_grid.width,
+                                                           height=job_grid.height)),
             geodata=GeodataInputs(terrain=TerrainViewRef.for_recipe(recipe)),
             max_range_m=r,
         )
@@ -130,7 +152,10 @@ def plan_area(
             cells=cells,
             request=propagation_request(inputs, options=req.options, priority=req.priority),
         ))
-    return AreaPlan(area_id=area_id(req), dataset=dataset, analysis_crs=crs, grid=grid,
+    from ns_contracts import job_id
+
+    ids = [job_id(j.request, info.implementation, info.version) for j in jobs]
+    return AreaPlan(area_id=area_id(req, ids), dataset=dataset, analysis_crs=crs, grid=grid,
                     implementation=info.implementation, version=info.version, jobs=jobs)
 
 

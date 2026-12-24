@@ -23,14 +23,18 @@ sites, changed heights, a new band or another model do.
 Today a job contains the whole area grid, so the same site in a slightly different
 area is a different job (moving the Ypenburg centre by 950 m reused nothing).
 
-Change (orchestrator only, no contract change): each job gets its **own grid**: the
+Implemented 2026-12-24: each job gets its **own grid**: the
 window around its site, snapped to the CRS lattice (`GridSpec.covering` of the site
 ± range). The lattice makes windows of different jobs line up pixel for pixel, so
 composites can still be assembled. The job id then depends only on
 
     source (position, height, frequency) + terrain view + model options + pixel size + range
 
-and is the same for every area, cell list or case that contains that source.
+and is the same for every area, cell list or case that contains that source. The site
+label inside the job is derived from the position (`pos:<lon>,<lat>`), so how a cell list
+names its sites does not matter; the real site id stays in the area manifest. The area id
+covers the request and the planned job ids, so a planning change gives a new area.
+First check: two 5 km Ypenburg circles 950 m apart share 640 of 702 jobs.
 
 Supporting rules:
 
@@ -118,7 +122,7 @@ Caddy ─► oauth2-proxy ─► gui-api (FastAPI, backend for the frontend)
 
 ## 7. Proposed order
 
-1. **Area-independent source grids** in the orchestrator (+ covering reuse later).
+1. ~~**Area-independent source grids** in the orchestrator~~ (done; covering reuse later).
    Small change, large saving; prerequisite for everything below.
 2. **gui-api + tile endpoint** (L2) on the compose stack, still localhost/tunnel only;
    static viewer becomes its first page.

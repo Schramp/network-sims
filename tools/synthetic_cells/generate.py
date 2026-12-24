@@ -102,6 +102,21 @@ def cluster(rows: list[dict], radius_m: float) -> list[list[dict]]:
     return sorted(groups.values(), key=lambda g: (round(g[0]["x"]), round(g[0]["y"]), g[0]["id"]))
 
 
+def row_key(row: dict) -> str:
+    """Stable key of one register installation (the register id alone repeats)."""
+    return f"{row['id']}@{round(row['x'])},{round(row['y'])}"
+
+
+def stable_enb_id(key: str, start: int, used: set[int]) -> int:
+    """eNB id derived from a key (20-bit eNB id space above ``start``); bumps on a collision."""
+    span = (1 << 20) - start
+    enb = start + int(hashlib.sha256(key.encode()).hexdigest(), 16) % span
+    while enb in used:
+        enb = start + (enb - start + 1) % span
+    used.add(enb)
+    return enb
+
+
 def generate(register_rows: list[dict], profile: dict, crs: str, seed: int) -> tuple[list[Site], list[Cell]]:
     rng = random.Random(seed)
     src, dst = osr.SpatialReference(), osr.SpatialReference()
@@ -114,23 +129,27 @@ def generate(register_rows: list[dict], profile: dict, crs: str, seed: int) -> t
 
     sites: list[Site] = []
     cells: list[Cell] = []
-    enb = profile["enb_id_start"]
+    used_enb: set[int] = set()
     # Shared locations: rows with 4G within mast_radius_m of each other (single linkage). Each row is
     # one operator's installation at its own coordinates; up to len(operators) rows per location get
     # distinct operators, further rows are treated as extra antennas of operators already there.
+    # All random draws are seeded per location / installation (not per run), so one installation
+    # gets the same synthetic operator, eNB id, height, azimuths, ... in every area that contains it.
     operators = profile["operators"]
     lte = [r for r in register_rows if r["lte"] > 0]
     for group in cluster(lte, float(profile.get("mast_radius_m", 0.0))):
-        ops = rng.sample(operators, len(operators))
+        ops = random.Random(f"{seed}:loc:{row_key(group[0])}").sample(operators, len(operators))
         for row, mnc in zip(group, ops):
             kind = profile["small"] if row["small"] else profile["macro"]
             lon, lat = to_wgs.TransformPoint(row["x"], row["y"])[:2]
-            enb = _site_cells(enb, mnc, kind, lon, lat, profile, rng, valid_from, sites, cells)
+            enb = stable_enb_id(f"{seed}:{row_key(row)}:{mnc}", profile["enb_id_start"], used_enb)
+            rng = random.Random(f"{seed}:inst:{row_key(row)}:{mnc}")
+            _site_cells(enb, mnc, kind, lon, lat, profile, rng, valid_from, sites, cells)
     return sites, cells
 
 
 def _site_cells(enb: int, mnc: str, kind: dict, lon: float, lat: float, profile: dict,
-                rng: random.Random, valid_from: datetime, sites: list, cells: list) -> int:
+                rng: random.Random, valid_from: datetime, sites: list, cells: list) -> None:
     """Append one operator's site and its cells; returns the next free eNB id."""
     site = Site(id=f"syn-{mnc}-{enb}", position=Position(lon=round(lon, 7), lat=round(lat, 7)))
     sites.append(site)
@@ -157,7 +176,6 @@ def _site_cells(enb: int, mnc: str, kind: dict, lon: float, lat: float, profile:
                 valid_from=valid_from,
             ))
             cell_no += 1
-    return enb + 1
 
 
 def main() -> None:

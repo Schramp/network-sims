@@ -50,10 +50,14 @@ def test_sectors_merged_per_source():
     assert plan.analysis_crs == "EPSG:28992"
     for j in plan.jobs:
         inp = j.request.inputs
-        assert inp["target"]["grid"] == plan.grid.model_dump(mode="json")  # one shared grid
+        g, w = inp["target"]["grid"], inp["target"]["window"]
         assert inp["geodata"]["terrain"]["recipe"]["dataset"] == "test-dtm-5m"
-        w = inp["target"]["window"]
-        assert 400 <= w["width"] <= 401 and 400 <= w["height"] <= 401  # 2 x 5 km / 25 m, snapped outward
+        assert 400 <= g["width"] <= 401 and 400 <= g["height"] <= 401  # own grid: 2 x 5 km / 25 m, snapped
+        assert (w["col_off"], w["row_off"], w["width"], w["height"]) == (0, 0, g["width"], g["height"])
+        # on the lattice, inside the area grid: composites need no resampling
+        assert g["x_min"] % 25 == 0 and g["y_max"] % 25 == 0
+        assert plan.grid.x_min <= g["x_min"] and g["x_min"] + 25 * g["width"] <= plan.grid.x_max
+        assert plan.grid.y_max >= g["y_max"] and g["y_max"] - 25 * g["height"] >= plan.grid.y_min
 
 
 def test_plan_is_deterministic_and_rejects_unknown_site():
@@ -64,6 +68,25 @@ def test_plan_is_deterministic_and_rejects_unknown_site():
     bad = bad.model_copy(update={"cells": bad.cells + [cell("nope", 9, 0, 1835)]})
     with pytest.raises(ValueError, match="unknown sites"):
         plan_area(bad, INFO, select, {})
+
+
+def test_jobs_independent_of_area():
+    """Same source in a different area (other sites, other name) -> same job id."""
+    full = plan_area(area(), INFO, select, {"gdal": "3.10.3"})
+    small_req = area()
+    small_req = small_req.model_copy(update={"name": "other", "cells": [c for c in small_req.cells if c.site_id == "s1"]})
+    small = plan_area(small_req, INFO, select, {"gdal": "3.10.3"})
+    assert small.grid != full.grid and small.area_id != full.area_id
+    full_ids = {j.source["site_id"] + str(j.source["frequency_mhz"]): j.request for j in full.jobs}
+    for j in small.jobs:
+        assert j.request == full_ids[j.source["site_id"] + str(j.source["frequency_mhz"])]
+    # site naming does not matter either: rename s1 -> "mast-A"
+    renamed = small_req.model_copy(update={
+        "sites": [s.model_copy(update={"id": "mast-A"}) if s.id == "s1" else s for s in small_req.sites],
+        "cells": [c.model_copy(update={"site_id": "mast-A"}) for c in small_req.cells]})
+    r = plan_area(renamed, INFO, select, {"gdal": "3.10.3"})
+    assert sorted(j.request.model_dump_json() for j in r.jobs) == sorted(j.request.model_dump_json() for j in small.jobs)
+    assert {j.source["site_id"] for j in r.jobs} == {"mast-A"}
 
 
 class FakeGeo:

@@ -63,3 +63,20 @@ def test_generate_from_register(register):
     again = generate(rows, PROFILE, MAPPING["crs"], seed=1)[1]
     assert [c.model_dump() for c in again] == [c.model_dump() for c in cells]
     assert [c.model_dump() for c in generate(rows, PROFILE, MAPPING["crs"], seed=2)[1]] != [c.model_dump() for c in cells]
+
+
+def test_installation_parameters_independent_of_area(tmp_path):
+    """The same installation gets the same synthetic cells whatever else is in the area."""
+    profile = yaml.safe_load(open(Path(__file__).resolve().parents[1] / "profile-nl-lte.yaml"))
+    def row(i, x, y):
+        return {"id": f"r{i}", "x": x, "y": y, "lte": 1, "small": False}
+    a = [row(1, 80_000, 450_000), row(2, 80_010, 450_005), row(3, 83_000, 451_000)]
+    b = [row(1, 80_000, 450_000), row(2, 80_010, 450_005), row(4, 86_000, 452_000), row(5, 79_000, 449_000)]
+    sa, ca = generate(a, profile, "EPSG:28992", seed=1)
+    sb, cb = generate(b, profile, "EPSG:28992", seed=1)
+    shared_a = {c.site_id: c for c in ca}
+    shared_b = {c.site_id: c for c in cb}
+    common = set(shared_a) & set(shared_b)
+    assert len(common) >= 2  # both installations of the shared roof
+    for sid in common:
+        assert [c for c in ca if c.site_id == sid] == [c for c in cb if c.site_id == sid]
