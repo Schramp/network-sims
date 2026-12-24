@@ -1,4 +1,4 @@
-"""Artefact store: local directory or S3-compatible bucket, plus a local cache.
+"""Artefact store shared by network-sims services: local directory or S3-compatible bucket, plus a local cache.
 
 Keys are relative paths (``canonical/<dataset>/<tile>.tif``, ``views/<hex>.asc``).
 Objects are immutable: written once under a key that names their content.
@@ -93,17 +93,19 @@ class S3Store:
         return f"s3://{self.bucket}/{self._k(key)}"
 
 
-def store_from_env() -> Store:
-    """GEODATA_STORE=local:/path  or  s3://bucket/prefix (S3_ENDPOINT_URL, AWS_* credentials)."""
-    spec = os.environ.get("GEODATA_STORE", "local:/data/store")
+def store_from_spec(spec: str, cache_dir: str | Path = "/var/cache/network-sims/store") -> Store:
+    """``local:/path`` or ``s3://bucket/prefix`` (S3_ENDPOINT_URL and AWS_* credentials from the environment)."""
     if spec.startswith("local:"):
         return LocalStore(spec[len("local:"):])
     if spec.startswith("s3://"):
         bucket, _, prefix = spec[len("s3://"):].partition("/")
-        return S3Store(
-            bucket,
-            cache_dir=os.environ.get("GEODATA_CACHE", "/var/cache/network-sims/geodata"),
-            endpoint_url=os.environ.get("S3_ENDPOINT_URL"),
-            prefix=prefix,
-        )
-    raise ValueError(f"unknown GEODATA_STORE {spec!r}")
+        return S3Store(bucket, cache_dir=cache_dir, endpoint_url=os.environ.get("S3_ENDPOINT_URL"), prefix=prefix)
+    raise ValueError(f"unknown store spec {spec!r}")
+
+
+def store_from_env(var: str = "GEODATA_STORE", default: str = "local:/data/store",
+                   cache_var: str = "GEODATA_CACHE") -> Store:
+    return store_from_spec(
+        os.environ.get(var, default),
+        cache_dir=os.environ.get(cache_var, "/var/cache/network-sims/store"),
+    )

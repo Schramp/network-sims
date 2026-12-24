@@ -35,6 +35,30 @@ services:
     ports:
       - "127.0.0.1:8002:8000"
 
+  # One simulator: adapter + runner sidecar share the node cache and the adapter's output dir.
+  prop-crc-covlib:
+    image: ghcr.io/schramp/network-sims-prop-crc-covlib:${TAG:-latest}
+    volumes:
+      - cache:/cache:ro
+      - out:/out
+
+  runner-crc-covlib:
+    image: ghcr.io/schramp/network-sims-runner:${TAG:-latest}
+    environment:
+      ORCH_URL: http://orchestrator:8000
+      ORCH_WORKER_TOKEN: ${ORCH_WORKER_TOKEN}
+      ADAPTER_URL: http://prop-crc-covlib:8000
+      GEODATA_URL: http://geodata:8000
+      RESULTS_STORE: local:/data/results
+    volumes:
+      - cache:/cache
+      - out:/out
+      - results:/data/results
+    depends_on: [orchestrator, geodata, prop-crc-covlib]
+
 volumes:
   pgdata:
   geostore:
+  cache:
+  out:
+  results:

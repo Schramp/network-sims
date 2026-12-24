@@ -14,7 +14,7 @@ from ns_contracts.hashing import ID_PATTERN
 
 from .config import Catalogue
 from .service import GeodataService
-from .store import store_from_env
+from ns_store import store_from_env
 from .views import view_keys
 
 

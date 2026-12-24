@@ -40,7 +40,7 @@ ssh_worker() {
 
 cmd_sync() {
   local src="${SYNC_SRC:-$HERE/../..}"
-  rsync -az --delete --exclude .git --exclude .venv --exclude __pycache__ --exclude .terraform --exclude '*.tfstate*' \
+  rsync -az --delete --exclude .git --exclude .venv --exclude __pycache__ --exclude .terraform --exclude '*.tfstate*' --exclude .env \
     -e "ssh -i $KEY -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$HOME/.ssh/known_hosts_network_sims" \
     "$src/" "root@$(worker_ip):/work/network-sims/"
 }

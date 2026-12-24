@@ -18,7 +18,7 @@ from ns_contracts import ArtefactRef, TerrainViewRecipe, ViewFormat, bytes_id
 from ns_contracts.artefacts import ArtefactKind
 
 from .config import Catalogue
-from .store import Store
+from ns_store import Store
 from .tiles import COG_OPTIONS, NODATA, ensure_tile, tile_key, tiles_for_bounds
 
 gdal.UseExceptions()

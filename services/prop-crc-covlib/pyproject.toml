@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "network-sims-prop-crc-covlib"
+version = "0.1.0"
+description = "Propagation adapter: crc-covlib behind propagation.v1"
+requires-python = ">=3.11"
+# crc-covlib (python wrapper + shared library), GDAL bindings and numpy come from the image.
+dependencies = ["network-sims-contracts", "fastapi>=0.110", "uvicorn>=0.29"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "httpx>=0.27"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

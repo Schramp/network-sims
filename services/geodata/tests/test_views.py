@@ -61,7 +61,7 @@ def test_cog_view_in_analysis_crs_is_aligned(catalogue, store):
 
 
 def test_rebuild_is_byte_identical(catalogue, store, tmp_path):
-    from geodata_service.store import LocalStore
+    from ns_store import LocalStore
 
     r = recipe(catalogue)
     a = build_view(r, catalogue, store)["artefact"]["id"]

@@ -20,7 +20,7 @@ import numpy as np
 from osgeo import gdal
 
 from .config import DatasetEntry, FileFetch, UrlTemplateFetch, WcsFetch
-from .store import Store
+from ns_store import Store
 
 gdal.UseExceptions()
 log = logging.getLogger(__name__)

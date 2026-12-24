@@ -6,7 +6,7 @@ from osgeo import gdal, osr
 
 from geodata_service.config import Catalogue
 from geodata_service.service import GeodataService
-from geodata_service.store import LocalStore
+from ns_store import LocalStore
 
 gdal.UseExceptions()
 

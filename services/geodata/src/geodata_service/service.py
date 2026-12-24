@@ -32,7 +32,7 @@ from ns_contracts.geodata import select_dataset
 
 from . import __version__
 from .config import Catalogue
-from .store import Store
+from ns_store import Store
 from .views import ViewError, build_view, load_view_meta, tool_versions
 
 log = logging.getLogger(__name__)

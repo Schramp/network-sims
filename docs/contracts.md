@@ -234,7 +234,7 @@ Volume estimate: AHN 5 m DTM + DSM for NL ≈ 5 GB compressed; 0.5 m only for ar
 ## 8. Versioning and contract tests
 
 - `contracts/` publishes the package version = contract version; JSON Schema files are generated in CI and checked into the package.
-- Every adapter image runs the **contract test suite**: a synthetic flat-earth case plus a small synthetic hill, checking output grid alignment, nodata handling, units, `height_agl` conversion and a free-space sanity bound (path loss ≥ FSPL − tolerance).
+- Every adapter image runs the **contract test suite**: a synthetic flat-earth case plus a small synthetic hill, checking output grid alignment, nodata handling, units, `height_agl` conversion and a free-space sanity bound (path loss ≥ FSPL − 6 dB: a ground reflection can at most double the field, so models with two-ray terms go up to 6 dB below free space).
 - A **golden case** per adapter (fixed small public area, fixed view) records reference outputs; a change beyond tolerance after an image update fails CI and must be acknowledged, because it changes LR results.
 
 ## Open questions
