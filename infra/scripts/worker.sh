@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Short-lived DigitalOcean worker for network-sims batch jobs. Runs on the control host.
+#
+#   worker.sh up [size] [image]   create worker, wait until ready
+#   worker.sh ssh [cmd...]        ssh into worker (or run a command)
+#   worker.sh status              show worker IP / state
+#   worker.sh down                destroy worker
+#   worker.sh watchdog            destroy any network-sims droplet older than its TTL tag (for cron)
+#
+# Token: $DIGITALOCEAN_TOKEN, or the file ~/.config/network-sims/do_token (mode 600).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TF_DIR="$HERE/../digitalocean"
+TOFU="${TOFU:-$(command -v tofu || echo "$HOME/bin/tofu")}"
+KEY="${WORKER_KEY:-$HOME/.ssh/network_sims_worker}"
+TOKEN_FILE="$HOME/.config/network-sims/do_token"
+
+if [[ -z "${DIGITALOCEAN_TOKEN:-}" && -r "$TOKEN_FILE" ]]; then
+  DIGITALOCEAN_TOKEN="$(tr -d '[:space:]' < "$TOKEN_FILE")"
+fi
+: "${DIGITALOCEAN_TOKEN:?set DIGITALOCEAN_TOKEN or create $TOKEN_FILE}"
+export DIGITALOCEAN_TOKEN
+
+control_ip() {
+  # DigitalOcean metadata service when the control host is a droplet; else override CONTROL_IP.
+  echo "${CONTROL_IP:-$(curl -s --max-time 3 http://169.254.169.254/metadata/v1/interfaces/public/0/ipv4/address)}"
+}
+
+tf() { "$TOFU" -chdir="$TF_DIR" "$@"; }
+
+worker_ip() { tf output -no-color -raw ipv4 2>/dev/null | grep -E '^[0-9.]+$' || true; }
+
+ssh_worker() {
+  ssh -i "$KEY" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$HOME/.ssh/known_hosts_network_sims" \
+      -o ConnectTimeout=10 "root@$(worker_ip)" "$@"
+}
+
+cmd_up() {
+  local size="${1:-s-1vcpu-1gb}" image="${2:-ubuntu-24-04-x64}" ip
+  ip="$(control_ip)"; [[ -n "$ip" ]] || { echo "cannot determine control host IP; set CONTROL_IP" >&2; exit 1; }
+  tf init -input=false -upgrade >/dev/null
+  tf apply -input=false -auto-approve \
+     -var "size=$size" -var "image=$image" -var "control_host_cidrs=[\"$ip/32\"]"
+  echo "waiting for SSH and cloud-init on $(worker_ip) ..."
+  for _ in $(seq 1 60); do
+    if ssh_worker test -f /var/lib/network-sims-ready 2>/dev/null; then echo "worker ready: $(worker_ip)"; return 0; fi
+    sleep 10
+  done
+  echo "worker not ready after 10 minutes" >&2; exit 1
+}
+
+cmd_down() {
+  local ip; ip="$(control_ip)"
+  tf destroy -input=false -auto-approve -var "control_host_cidrs=[\"${ip:-0.0.0.0}/32\"]"
+  rm -f "$HOME/.ssh/known_hosts_network_sims"
+}
+
+cmd_status() {
+  local ip; ip="$(worker_ip)"
+  if [[ -z "$ip" ]]; then echo "no worker in state"; else echo "worker: $ip"; fi
+}
+
+cmd_watchdog() {
+  # Lists droplets tagged network-sims and deletes those older than their network-sims-ttl-<N>h tag.
+  curl -s -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" \
+       "https://api.digitalocean.com/v2/droplets?tag_name=network-sims&per_page=200" |
+  python3 -c '
+import json, sys, datetime as dt
+now = dt.datetime.now(dt.timezone.utc)
+for d in json.load(sys.stdin).get("droplets", []):
+    ttl = next((int(t.split("-")[-1].rstrip("h")) for t in d["tags"] if t.startswith("network-sims-ttl-")), 4)
+    age = (now - dt.datetime.fromisoformat(d["created_at"].replace("Z", "+00:00"))).total_seconds() / 3600
+    if age > ttl:
+        print(d["id"], d["name"], f"{age:.1f}h>{ttl}h")
+' | while read -r id name why; do
+    echo "watchdog: deleting droplet $id ($name, $why)"
+    curl -s -X DELETE -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" "https://api.digitalocean.com/v2/droplets/$id"
+  done
+}
+
+case "${1:-}" in
+  up)       shift; cmd_up "$@" ;;
+  down)     cmd_down ;;
+  ssh)      shift; ssh_worker "$@" ;;
+  status)   cmd_status ;;
+  watchdog) cmd_watchdog ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
+esac

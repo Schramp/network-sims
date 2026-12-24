@@ -42,3 +42,19 @@ watchdog (cron): destroy workers past TTL
 
 - GPU droplet sizes and regions available at run time (check before first use; EU availability may be limited).
 - Whether the control host itself stays the always-on part of the platform (orchestrator, case store, UI) or only a data and job host.
+
+## Usage (implemented: `infra/`)
+
+On the control host (OpenTofu in `~/bin/tofu`; token in `~/.config/network-sims/do_token`, mode 600, or `$DIGITALOCEAN_TOKEN`; dedicated key `~/.ssh/network_sims_worker`):
+
+```
+infra/scripts/worker.sh up [size] [image]   # default s-1vcpu-1gb / ubuntu-24-04-x64; waits for cloud-init
+infra/scripts/worker.sh ssh [cmd...]
+infra/scripts/worker.sh status
+infra/scripts/worker.sh down
+infra/scripts/worker.sh watchdog            # for cron: deletes network-sims droplets older than their TTL tag
+```
+
+Test 2026-12-24 (s-1vcpu-1gb, ams3): created in ~35 s, cloud-init + Docker ready, `hello-world` ran, SSH closed from outside the control host, destroyed with nothing left behind.
+
+GPU: the account's size list showed only `gpu-4000adax1-20gb` (RTX 4000 Ada, $0.76/h) and no regions with capacity. GPU access may have to be requested from DigitalOcean before GPU workers can be created.
