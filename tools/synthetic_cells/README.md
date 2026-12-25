@@ -7,6 +7,11 @@ Test data from a public antenna register snapshot, fixed seed. Two modes:
   resource element). Operators are derived from carrier co-occurrence (carriers used together at one
   installation belong to one operator); they get synthetic labels 01, 02, ... Synthetic: MCC 001
   cell ids, operator labels, tilt; register values become estimates with stated spreads.
+  Installations without LTE rows get cells too, each with an origin in `truth.json` (`stats.cell_origin`):
+  `dss` (5G NR rows on one of the operator's LTE carriers: shared carrier), `derived` (geometry and
+  operator from other mobile rows, LTE carrier set drawn from the operator's observed sets, median ERP),
+  `prior` (no usable rows: everything drawn). One site per (installation, operator); non-LTE carriers
+  get their operator from co-occurrence with LTE carriers per installation, nationally.
 - **installations**: positions only; sectors, carriers, heights and power drawn from the profile.
 Gives a known ground truth for testing the chain cell registry → propagation → network behaviour → LR.
 

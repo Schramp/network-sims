@@ -25,4 +25,6 @@ groups:
     power: ZENDVERMOGEN       # ERP, dBW
     directional: DIR_NONDIR
   lte_services: ["LTE"]
+  dss_services: ["5G NR"]     # NR rows on an LTE carrier of the same operator = shared carrier (DSS)
+  mobile_services: ["LTE", "5G NR", "UMTS", "GSM 900", "GSM 1800"]  # geometry / operator for installations without LTE rows
   non_directional_value: "N"

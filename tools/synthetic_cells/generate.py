@@ -77,12 +77,13 @@ def mhz_to_earfcn(f: float) -> tuple[int, int]:
 
 
 def parse_mhz(text: str | None) -> float | None:
-    """'1865 MHz' / '2.6 GHz' / '900 kHz' -> MHz."""
+    """'1865 MHz' / '2.6 GHz' / '900 kHz' / '935.2-945 MHz' (range: centre) -> MHz."""
     if not text:
         return None
     parts = text.replace(",", ".").split()
     try:
-        v = float(parts[0])
+        lo, _, hi = parts[0].partition("-")
+        v = (float(lo) + float(hi)) / 2 if hi else float(lo)
     except (ValueError, IndexError):
         return None
     unit = parts[1].lower() if len(parts) > 1 else "mhz"
@@ -102,7 +103,8 @@ def read_register(path: str, mapping: dict, bbox: tuple[float, float, float, flo
         return _read_register_ndjson(path, mapping, bbox)
     ds = ogr.Open(path)
     layer = ds.GetLayerByName(mapping["layer"])
-    layer.SetSpatialFilterRect(*bbox)
+    if all(math.isfinite(v) for v in bbox):
+        layer.SetSpatialFilterRect(*bbox)
     f = mapping["fields"]
     out = []
     for feat in layer:
@@ -150,14 +152,16 @@ def _read_register_ndjson(path: str, mapping: dict, bbox) -> list[dict]:
 # --- per-antenna groups -------------------------------------------------------------------------
 
 def read_groups(path: str, mapping: dict) -> tuple[dict[str, list[dict]], dict[str, set[float]]]:
-    """LTE antenna rows by installation-antenna id (link field), and every id's carrier set.
+    """Mobile antenna rows (all services in ``mobile_services``) by installation-antenna id (link field),
+    and every id's LTE carrier set.
 
     The carrier sets cover the whole register (not only the area), so operator clustering does not
     depend on the area.
     """
     g = mapping["groups"]
     f = g["fields"]
-    services = set(g["lte_services"])
+    services = set(g.get("mobile_services", g["lte_services"])) | set(g["lte_services"])
+    lte_services = set(g["lte_services"])
     rows: dict[str, list[dict]] = {}
     with _open(path) as fh:
         for line in fh:
@@ -171,9 +175,78 @@ def read_groups(path: str, mapping: dict) -> tuple[dict[str, list[dict]], dict[s
             rows.setdefault(str(r[f["link"]]), []).append({
                 "mhz": mhz, "height": num("height"), "azimuth": num("azimuth"), "power": num("power"),
                 "directional": str(r.get(f["directional"]) or "D") != g.get("non_directional_value", "N"),
-                "id": str(r.get(f["id"]))})
-    carriers = {k: {round(r["mhz"], 1) for r in v} for k, v in rows.items()}
-    return rows, carriers
+                "service": r.get(f["service"]), "id": str(r.get(f["id"]))})
+    carriers = {k: {round(r["mhz"], 1) for r in v if r["service"] in lte_services} for k, v in rows.items()}
+    return rows, {k: v for k, v in carriers.items() if v}
+
+
+def assign_other_carriers(units: list[list[dict]], op_lte: dict[float, int], min_support: int = 20,
+                          min_share: float = 0.8) -> dict[float, int]:
+    """Operator of non-LTE carriers (5G NR, UMTS, GSM): the LTE cluster they co-occur with per unit (an
+    installation's antenna rows: one operator per installation), when one cluster has at least
+    ``min_share`` of their co-occurrences."""
+    counts: dict[float, dict[int, int]] = {}
+    for ants in units:
+        ops = {op_lte[round(a["mhz"], 1)] for a in ants if round(a["mhz"], 1) in op_lte}
+        if len(ops) != 1:
+            continue
+        o = ops.pop()
+        for c in {round(a["mhz"], 1) for a in ants} - set(op_lte):
+            counts.setdefault(c, {}).setdefault(o, 0)
+            counts[c][o] += 1
+    out = {}
+    for c, by in counts.items():
+        n = sum(by.values())
+        o, k = max(sorted(by.items()), key=lambda t: t[1])
+        if n >= min_support and k >= min_share * n:
+            out[c] = o
+    return out
+
+
+class Operators:
+    """Operator assignment learnt from the whole register: carrier -> operator index, each operator's LTE
+    carriers, its observed LTE carrier sets per antenna id, and median ERP per LTE carrier."""
+
+    def __init__(self, groups: dict[str, list[dict]], lte_carriers: dict[str, set[float]], cfg: dict,
+                 lte_services: set[str], valid_erp: tuple[float, float], n_operators: int,
+                 installations: list[list[str]] | None = None):
+        # only the n_operators largest clusters are operators; carriers of smaller clusters (e.g. an
+        # NR band mislabelled as LTE) are assigned through co-occurrence like non-LTE carriers
+        self.lte = {c: o for c, o in operator_clusters(lte_carriers, cfg["min_support"], cfg["min_ratio"]).items()
+                    if o < n_operators}
+        units = [[a for aid in ids for a in groups.get(aid, [])] for ids in installations] if installations \
+            else list(groups.values())
+        self.other = assign_other_carriers(units, self.lte, cfg["min_support"], cfg.get("min_share", 0.8))
+        self.of = {**self.other, **self.lte}
+        self.lte_set: dict[int, set[float]] = {}
+        for c, o in self.lte.items():
+            self.lte_set.setdefault(o, set()).add(c)
+        sets: dict[int, list[tuple]] = {}
+        erp: dict[float, list[float]] = {}
+        for aid in sorted(lte_carriers):
+            cs = lte_carriers[aid]
+            ops = {self.lte[c] for c in cs if c in self.lte}
+            if len(ops) == 1:
+                sets.setdefault(ops.pop(), []).append(tuple(sorted(cs)))
+            for a in groups[aid]:
+                if a["service"] in lte_services and a["power"] is not None and valid_erp[0] <= a["power"] <= valid_erp[1]:
+                    erp.setdefault(round(a["mhz"], 1), []).append(a["power"])
+        self.carrier_sets = sets
+        self.median_erp = {c: sorted(v)[len(v) // 2] for c, v in erp.items()}
+
+    def vote(self, ants: list[dict]) -> int | None:
+        votes: dict[int, int] = {}
+        for a in ants:
+            o = self.of.get(round(a["mhz"], 1))
+            if o is not None:
+                votes[o] = votes.get(o, 0) + 1
+        return max(sorted(votes), key=lambda k: votes[k]) if votes else None
+
+    def carriers_by_op(self) -> dict[int, list[float]]:
+        out: dict[int, list[float]] = {}
+        for c, o in self.of.items():
+            out.setdefault(o, []).append(c)
+        return {o: sorted(v) for o, v in sorted(out.items())}
 
 
 def operator_clusters(carriers: dict[str, set[float]], min_support: int = 20, min_ratio: float = 0.5) -> dict[float, int]:
@@ -318,9 +391,27 @@ def rs_power_dbm(erp_dbw: float, band: int, prof: dict) -> float:
     return erp_dbw + 30.0 + 2.15 - float(prof["gain_dbi"]) - 10 * math.log10(subcarriers)
 
 
-def generate_from_groups(register_rows: list[dict], groups: dict[str, list[dict]], op_of_carrier: dict[float, int],
-                         profile: dict, crs: str, seed: int) -> tuple[list[Site], list[Cell], dict]:
-    """Cells from the register's per-antenna rows; one site per (installation, antenna id)."""
+def _distinct_azimuths(ants: list[dict], tol: float = 10.0) -> list[float]:
+    """Distinct main beam directions of directional rows (within ``tol`` degrees = one sector)."""
+    out: list[float] = []
+    for az in sorted(a["azimuth"] % 360 for a in ants if a["directional"] and a["azimuth"] is not None):
+        if not out or min(abs((az - o + 180) % 360 - 180) for o in out) > tol:
+            out.append(az)
+    return out
+
+
+def generate_from_groups(register_rows: list[dict], groups: dict[str, list[dict]], ops: Operators,
+                         profile: dict, mapping: dict, crs: str, seed: int) -> tuple[list[Site], list[Cell], dict]:
+    """Cells from the register's per-antenna rows; one site per (installation, antenna id).
+
+    Per antenna id, in order of preference (each cell's origin is recorded in stats["cell_origin"]):
+
+    - ``lte``: LTE rows (height, azimuth, carrier, ERP per row);
+    - ``dss``: 5G NR rows on one of the operator's LTE carriers (dynamic spectrum sharing, registered as NR);
+    - ``derived``: other mobile rows only (GSM / UMTS / NR elsewhere): their height and azimuths, the
+      operator from their carriers, an LTE carrier set drawn from that operator's observed sets, median ERP;
+    - ``prior``: installation flagged LTE without any usable row: operator, geometry and carriers drawn.
+    """
     src, dst = osr.SpatialReference(), osr.SpatialReference()
     src.SetFromUserInput(crs)
     dst.SetFromUserInput("EPSG:4326")
@@ -330,79 +421,126 @@ def generate_from_groups(register_rows: list[dict], groups: dict[str, list[dict]
     valid_from = datetime.fromisoformat(profile["valid_from"].replace("Z", "+00:00"))
     reg = profile["register"]
     labels = profile["operators"]
+    g = mapping["groups"]
+    lte_services, dss_services = set(g["lte_services"]), set(g.get("dss_services", []))
+    lo_erp, hi_erp = reg["power"]["valid_erp_dbw"]
     sites: list[Site] = []
     cells: list[Cell] = []
+    origin: dict[str, str] = {}
     used_enb: set[int] = set()
-    stats = {"installations_with_lte": 0, "without_groups": 0, "unsupported_frequency": 0, "power_from_prior": 0}
+    stats = {"installations_with_lte": 0, "unsupported_frequency": 0, "power_from_prior": 0,
+             "sites_by_origin": {}, "cells_by_origin": {}}
+
+    def mnc_of(o: int) -> str:
+        return labels[o] if o < len(labels) else f"{o + 1:02d}"
+
+    def new_site(row: dict, key: str, mnc: str) -> tuple[Site, int, random.Random]:
+        lon, lat = to_wgs.TransformPoint(row["x"], row["y"])[:2]
+        enb = stable_enb_id(f"{seed}:{key}", profile["enb_id_start"], used_enb)
+        site = Site(id=f"syn-{mnc}-{enb}", position=Position(lon=round(lon, 7), lat=round(lat, 7)))
+        sites.append(site)
+        return site, enb, random.Random(f"{seed}:grp:{key}")
+
+    def rs_estimate(erp: float | None, band: int, rng, source: Source, spread: float) -> Estimate:
+        if erp is not None and lo_erp <= erp <= hi_erp:
+            return Estimate(value=round(rs_power_dbm(erp, band, reg["power"]), 1), dist="normal", spread=spread,
+                            source=source)
+        stats["power_from_prior"] += 1
+        return _estimate(profile["rs_power_dbm"], rng, Source.prior)
+
+    def emit(site: Site, enb: int, mnc: str, specs: list[dict], rng: random.Random, kind: str) -> None:
+        """specs: dicts with mhz, azimuth, directional, height (Estimate), erp, erp_source, erp_spread."""
+        seen: set[tuple] = set()
+        cell_no = 0
+        pci_group = rng.randrange(0, 168)
+        rank = {"lte": 0, "dss": 1, "derived": 2, "prior": 3}
+        for sp in sorted(specs, key=lambda d: (rank[d["origin"]], d["mhz"], d["azimuth"] or 0.0)):
+            try:
+                band, earfcn = mhz_to_earfcn(sp["mhz"])
+            except ValueError:
+                stats["unsupported_frequency"] += 1
+                continue
+            az = (sp["azimuth"] or 0.0) % 360 if sp["directional"] else 0.0
+            if (earfcn, round(az)) in seen:  # several antennas for one sector / carrier (MIMO, split rows)
+                continue
+            seen.add((earfcn, round(az)))
+            cell = Cell(
+                id=CellId(mcc=profile["mcc"], mnc=mnc, technology="lte", eci=enb * 256 + cell_no),
+                site_id=site.id,
+                pci=3 * pci_group + cell_no % 3,
+                arfcn=earfcn,
+                frequency_mhz=earfcn_to_mhz(earfcn),
+                height_agl_m=sp["height"],
+                azimuth_deg=Estimate(value=round(az, 1), dist="normal", spread=sp["az_spread"], source=sp["az_source"]),
+                tilt_deg=_estimate(profile["tilt_deg"], rng, Source.prior),
+                rs_power_dbm=rs_estimate(sp["erp"], band, rng, sp["erp_source"], sp["erp_spread"]),
+                pattern=Pattern3GPP() if sp["directional"] else Pattern3GPP(phi3db_deg=360.0),
+                valid_from=valid_from,
+            )
+            cells.append(cell)
+            origin[f"{cell.id.mcc}-{cell.id.mnc}-{cell.id.eci}"] = sp["origin"]
+            stats["cells_by_origin"][sp["origin"]] = stats["cells_by_origin"].get(sp["origin"], 0) + 1
+            cell_no += 1
+            if cell_no >= 256:
+                break
+        stats["sites_by_origin"][kind] = stats["sites_by_origin"].get(kind, 0) + 1
+
+    def row_spec(a: dict, kind: str) -> dict:
+        h = Estimate(value=round(a["height"], 1), dist="normal", spread=reg["height_spread_m"], source=Source.public_register) \
+            if a["height"] and a["height"] > 0 else _estimate(profile["macro"]["height_agl_m"], random.Random(a["id"]), Source.prior)
+        return {"mhz": a["mhz"], "azimuth": a["azimuth"], "directional": a["directional"], "height": h,
+                "az_spread": reg["azimuth_spread_deg"], "az_source": Source.public_register,
+                "erp": a["power"], "erp_source": Source.public_register, "erp_spread": reg["power"]["spread_db"],
+                "origin": kind}
+
+    def drawn_specs(o: int, azimuths: list[float], height: Estimate, rng: random.Random, az_source: Source,
+                    az_spread: float, kind: str) -> list[dict]:
+        sets = ops.carrier_sets.get(o) or [tuple(sorted(ops.lte_set.get(o, [])))]
+        carriers = sets[rng.randrange(len(sets))]
+        return [{"mhz": c, "azimuth": az, "directional": True, "height": height, "az_spread": az_spread,
+                 "az_source": az_source, "erp": ops.median_erp.get(c), "erp_source": Source.derived,
+                 "erp_spread": reg["power"].get("derived_spread_db", 3.0), "origin": kind}
+                for c in carriers for az in azimuths]
+
     for row in register_rows:
         if row["lte"] <= 0:
             continue
         stats["installations_with_lte"] += 1
-        found = False
+        # all antenna ids of the installation, grouped by operator: one site per (installation, operator)
+        by_op: dict[int, list[dict]] = {}
         for aid in row["antenna_ids"]:
             ants = groups.get(aid)
-            if not ants:
-                continue
-            found = True
-            votes: dict[int, int] = {}
-            for a in ants:
-                o = op_of_carrier.get(round(a["mhz"], 1))
-                if o is not None:
-                    votes[o] = votes.get(o, 0) + 1
-            if not votes:
-                continue
-            o = max(sorted(votes), key=lambda k: votes[k])
-            mnc = labels[o] if o < len(labels) else f"{o + 1:02d}"
-            lon, lat = to_wgs.TransformPoint(row["x"], row["y"])[:2]
-            key = f"{row_key(row)}:{aid}"
-            enb = stable_enb_id(f"{seed}:{key}", profile["enb_id_start"], used_enb)
-            rng = random.Random(f"{seed}:grp:{key}")
-            site = Site(id=f"syn-{mnc}-{enb}", position=Position(lon=round(lon, 7), lat=round(lat, 7)))
-            sites.append(site)
-            seen: set[tuple] = set()
-            cell_no = 0
-            pci_group = rng.randrange(0, 168)
-            for a in sorted(ants, key=lambda a: (a["mhz"], a["azimuth"] or 0.0, a["id"])):
-                try:
-                    band, earfcn = mhz_to_earfcn(a["mhz"])
-                except ValueError:
-                    stats["unsupported_frequency"] += 1
-                    continue
-                az = (a["azimuth"] or 0.0) % 360 if a["directional"] else 0.0
-                ident = (earfcn, round(az))
-                if ident in seen:  # several antennas for one sector / carrier (MIMO, split rows)
-                    continue
-                seen.add(ident)
-                height = a["height"] if a["height"] and a["height"] > 0 else _estimate(
-                    profile["macro"]["height_agl_m"], rng, Source.prior).value
-                erp = a["power"]
-                lo, hi = reg["power"]["valid_erp_dbw"]
-                if erp is not None and lo <= erp <= hi:
-                    rs = Estimate(value=round(rs_power_dbm(erp, band, reg["power"]), 1), dist="normal",
-                                  spread=reg["power"]["spread_db"], source=Source.public_register)
-                else:
-                    stats["power_from_prior"] += 1
-                    rs = _estimate(profile["rs_power_dbm"], rng, Source.prior)
-                cells.append(Cell(
-                    id=CellId(mcc=profile["mcc"], mnc=mnc, technology="lte", eci=enb * 256 + cell_no),
-                    site_id=site.id,
-                    pci=3 * pci_group + cell_no % 3,
-                    arfcn=earfcn,
-                    frequency_mhz=earfcn_to_mhz(earfcn),
-                    height_agl_m=Estimate(value=round(height, 1), dist="normal", spread=reg["height_spread_m"],
-                                          source=Source.public_register),
-                    azimuth_deg=Estimate(value=round(az, 1), dist="normal", spread=reg["azimuth_spread_deg"],
-                                         source=Source.public_register),
-                    tilt_deg=_estimate(profile["tilt_deg"], rng, Source.prior),
-                    rs_power_dbm=rs,
-                    pattern=Pattern3GPP() if a["directional"] else Pattern3GPP(phi3db_deg=360.0),
-                    valid_from=valid_from,
-                ))
-                cell_no += 1
-                if cell_no >= 256:
-                    break
-        if not found:
-            stats["without_groups"] += 1
+            o = ops.vote(ants) if ants else None
+            if o is not None:
+                by_op.setdefault(o, []).extend(ants)
+        for o in sorted(by_op):
+            ants = by_op[o]
+            mnc = mnc_of(o)
+            lte_rows = [a for a in ants if a["service"] in lte_services and round(a["mhz"], 1) in ops.lte_set[o]]
+            dss_rows = [a for a in ants if a["service"] in dss_services and round(a["mhz"], 1) in ops.lte_set[o]]
+            site, enb, rng = new_site(row, f"{row_key(row)}:op{o}", mnc)
+            if lte_rows or dss_rows:
+                # LTE rows first, so a DSS row on the same carrier and azimuth is a duplicate (dropped in emit)
+                specs = [row_spec(a, "lte") for a in lte_rows] + [row_spec(a, "dss") for a in dss_rows]
+                emit(site, enb, mnc, specs, rng, "lte" if lte_rows else "dss")
+            else:
+                hs = sorted(a["height"] for a in ants if a["height"] and a["height"] > 0)
+                height = Estimate(value=round(hs[len(hs) // 2], 1), dist="normal", spread=reg["height_spread_m"],
+                                  source=Source.public_register) if hs else _estimate(profile["macro"]["height_agl_m"], rng, Source.prior)
+                azs = _distinct_azimuths(ants) or [0.0, 120.0, 240.0]
+                emit(site, enb, mnc, drawn_specs(o, azs, height, rng, Source.public_register, reg["azimuth_spread_deg"],
+                                                 "derived"), rng, "derived")
+        if not by_op:  # flagged LTE, no usable antenna rows: everything drawn
+            rng0 = random.Random(f"{seed}:prior:{row_key(row)}")
+            o = rng0.randrange(len(ops.lte_set))
+            mnc = mnc_of(o)
+            site, enb, rng = new_site(row, f"{row_key(row)}:prior", mnc)
+            kind = profile["small"] if row["small"] else profile["macro"]
+            rot = rng.uniform(0, 360 / kind["sectors"])
+            azs = [(rot + i * 360 / kind["sectors"]) % 360 for i in range(kind["sectors"])]
+            emit(site, enb, mnc, drawn_specs(o, azs, _estimate(kind["height_agl_m"], rng, Source.prior), rng,
+                                             Source.prior, 360.0 / kind["sectors"] / 2, "prior"), rng, "prior")
+    stats["cell_origin"] = origin
     return sites, cells, stats
 
 
@@ -435,11 +573,15 @@ def main() -> None:
     stats: dict = {}
     if a.groups:
         groups, carriers = read_groups(a.groups, mapping)
-        cfg = profile["register"]["operators_from_carriers"]
-        op_of = operator_clusters(carriers, cfg["min_support"], cfg["min_ratio"])
-        sites, cells, stats = generate_from_groups(rows, groups, op_of, profile, mapping["crs"], a.seed)
-        stats["operator_carriers"] = {profile["operators"][o] if o < len(profile["operators"]) else str(o):
-                                      sorted(c for c, k in op_of.items() if k == o) for o in sorted(set(op_of.values()))}
+        everywhere = (-math.inf, -math.inf, math.inf, math.inf)
+        national = [r["antenna_ids"] for r in read_register(a.register, mapping, everywhere) if r["antenna_ids"]]
+        ops = Operators(groups, carriers, profile["register"]["operators_from_carriers"],
+                        set(mapping["groups"]["lte_services"]), tuple(profile["register"]["power"]["valid_erp_dbw"]),
+                        len(profile["operators"]), national)
+        sites, cells, stats = generate_from_groups(rows, groups, ops, profile, mapping, mapping["crs"], a.seed)
+        lab = lambda o: profile["operators"][o] if o < len(profile["operators"]) else str(o)
+        stats["operator_lte_carriers"] = {lab(o): sorted(v) for o, v in sorted(ops.lte_set.items())}
+        stats["operator_all_carriers"] = {lab(o): v for o, v in ops.carriers_by_op().items()}
     else:
         sites, cells = generate(rows, profile, mapping["crs"], a.seed)
 
@@ -480,7 +622,7 @@ def main() -> None:
           f"{len(cells)} cells; "
           + ", ".join(f"MNC {k}: {len(v)} sites" for k, v in sorted(per_op.items())))
     if stats:
-        print(json.dumps(stats))
+        print(json.dumps({k: v for k, v in stats.items() if k != "cell_origin"}))
     if antenna_meta:
         print(json.dumps({"antenna": antenna_meta["settings"], **antenna_meta["stats"]}))
 

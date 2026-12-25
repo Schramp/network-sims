@@ -31,8 +31,10 @@ register:
   power:
     gain_dbi: 17.0            # same maximum gain as the link budget (ns_linkbudget default)
     spread_db: 2.0            # unknown bandwidth / gain / ERP definition
+    derived_spread_db: 3.0    # median ERP of the carrier (installations without LTE rows)
     valid_erp_dbw: [10, 45]   # outside: use the rs_power_dbm prior
     bandwidth_mhz: {1: 15, 3: 20, 7: 20, 8: 10, 20: 10, 28: 10, 32: 20, default: 10}
   operators_from_carriers:
     min_support: 20           # installations a carrier pair must share
     min_ratio: 0.5            # ... as a fraction of the rarer carrier's installations
+    min_share: 0.8            # non-LTE carrier -> operator when one LTE cluster has this share of co-occurrences
