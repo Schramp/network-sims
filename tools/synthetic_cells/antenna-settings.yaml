@@ -1,0 +1,104 @@
+# Antenna prior settings for generated cell lists (tools/synthetic_cells/antenna.py).
+# Pick one with --antenna antenna-settings.yaml[:name]; without a name the default is used.
+# Design, formulas and sources: docs/components/antenna-priors.md.
+#
+# Distribution specs: a number (fixed), or
+#   {dist: normal, mean, sd, lo?, hi?} | {dist: lognormal, median, sigma_log} | {dist: uniform, lo, hi}
+#   {dist: mixture, components: [{w: weight, of: <spec>}, ...]}
+# Band groups by downlink centre frequency (MHz, [from, to)).
+# Pattern: 3GPP TR 36.814 parabolic pattern; vertical_hpbw / horizontal_hpbw = half-power (−3 dB)
+# full widths, sla_v_db = vertical side-lobe floor, a_max_db = front-to-back / overall floor.
+
+default: literature-2026-12
+
+settings:
+
+  legacy-36814:
+    description: >-
+      Previous behaviour: one pattern for all bands (TR 36.814 defaults with a 65° horizontal
+      beam), tilt N(4°, 2°) independent of geometry, no truncation. Kept for comparison.
+    groups:
+      - name: all
+        mhz: [0, 100000]
+        vertical_hpbw_deg: 10
+        horizontal_hpbw_deg: 65
+        sla_v_db: 30
+        a_max_db: 30
+        tilt:
+          model: prior
+          prior: {dist: normal, mean: 4, sd: 2}
+          estimate_sd: 2
+
+  literature-2026-12:
+    description: >-
+      Literature-based prior (planning rule anchored on two real urban networks, datasheet
+      beamwidths per band, F.1336-like side-lobe floors). Hyperparameters are judgement, to be
+      calibrated with measurements near masts.
+    rx_height_m: 1.5
+    default_spacing_m: 3000   # no other same-operator site in the band group within the area
+    min_spacing_m: 50
+    # Coverage edge = kappa x nearest same-band site distance. Median 1.5 reproduces the ~4° and
+    # ~6° average tilts of the two documented real networks; per operator.
+    kappa: {dist: lognormal, median: 1.5, sigma_log: 0.5}
+    groups:
+      - name: low            # 700 / 800 / 900 MHz: coverage layer, longer beams on short panels
+        mhz: [600, 1000]
+        vertical_hpbw_deg:
+          dist: mixture
+          components:
+            - {w: 0.8, of: {dist: lognormal, median: 10, sigma_log: 0.2}}   # 1.8–2.7 m panels
+            - {w: 0.2, of: {dist: uniform, lo: 14, hi: 18}}                 # ~1.4 m panels
+        horizontal_hpbw_deg: &hbw
+          dist: mixture
+          components:
+            - {w: 0.85, of: {dist: uniform, lo: 58, hi: 71}}   # "65°" class, measured spread
+            - {w: 0.15, of: {dist: uniform, lo: 79, hi: 90}}   # 85–90° class
+        sla_v_db: &sla {dist: uniform, lo: 13, hi: 20}        # first upper side lobe / null fill
+        a_max_db: &amax {dist: uniform, lo: 15, hi: 30}       # front-to-back, in situ
+        tilt:
+          model: geometric
+          offset_deg: {dist: normal, mean: -1, sd: 1.5}       # coverage layer: less tilt (unverified)
+          noise_deg: {dist: normal, mean: 0, sd: 2.5}
+          bounds: [0, 14]
+          estimate_sd: 3.0
+      - name: mid            # 1500 (SDL) / 1800 / 2100 MHz
+        mhz: [1400, 2300]
+        vertical_hpbw_deg: {dist: normal, mean: 6.2, sd: 0.8, lo: 4.5, hi: 8}
+        horizontal_hpbw_deg: *hbw
+        sla_v_db: *sla
+        a_max_db: *amax
+        tilt:
+          model: geometric
+          offset_deg: 0
+          noise_deg: {dist: normal, mean: 0, sd: 1.5}
+          bounds: [0, 12]
+          estimate_sd: 2.0
+      - name: high           # 2600 MHz
+        mhz: [2300, 3000]
+        vertical_hpbw_deg: {dist: normal, mean: 5.2, sd: 0.6, lo: 4, hi: 7}
+        horizontal_hpbw_deg: *hbw
+        sla_v_db: *sla
+        a_max_db: *amax
+        tilt:
+          model: geometric
+          offset_deg: 0
+          noise_deg: {dist: normal, mean: 0, sd: 1.5}
+          bounds: [0, 12]
+          estimate_sd: 2.0
+      - name: cband          # 3.5 GHz: broadcast (SSB) envelope of active antennas
+        mhz: [3000, 4200]
+        vertical_hpbw_deg:
+          dist: mixture
+          components:
+            - {w: 0.5, of: 6}
+            - {w: 0.4, of: 12}
+            - {w: 0.1, of: 25}
+        horizontal_hpbw_deg: {dist: uniform, lo: 60, hi: 110}
+        sla_v_db: *sla
+        a_max_db: *amax
+        tilt:
+          model: geometric
+          offset_deg: 0
+          noise_deg: {dist: normal, mean: 0, sd: 1.5}
+          bounds: [-2, 9]
+          estimate_sd: 2.0

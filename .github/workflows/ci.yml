@@ -20,6 +20,10 @@ jobs:
       - run: pip install -e 'contracts[test]' -e 'libs/linkbudget[test]'
       - run: python -m pytest contracts
       - run: python -m pytest libs/linkbudget
+      - name: Synthetic cell list antenna priors (no GDAL)
+        run: |
+          pip install 'pyyaml>=6'
+          python -m pytest tools/synthetic_cells/tests/test_antenna.py
       - name: Manual HTML is current (docs/manual.md -> services/gui-api/static/manual.html)
         run: |
           pip install 'markdown>=3.5'

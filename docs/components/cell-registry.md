@@ -17,14 +17,14 @@ The operator delivers per cell: **cell ID, X, Y, azimuth** (plus validity dates 
 | Band / EARFCN | Operator if given; else Antenneregister match; else survey data (ECI ↔ EARFCN) | Prior over the operator's bands | — |
 | Antenna height | Antenneregister match (height per antenna); else building height at X, Y (3D BAG) + mast offset; else prior per environment class | | Yes (prior width) |
 | Transmit power (RS power / ERP) | Antenneregister match (ERP per main beam); else prior per band | | Yes |
-| Horizontal pattern | Generic | 3GPP TR 36.814 shape `A(φ) = −min(12 (φ/φ₃dB)², A_m)`, φ₃dB ≈ 65–70° (realises a 120° sector: ≈ −10 dB at ±60°), A_m = 25 dB. Option: flat 120° sector | Yes: φ₃dB |
-| Vertical pattern | Generic | 3GPP shape, θ₃dB ≈ 10°, side-lobe level ≈ −20 dB | Yes: θ₃dB |
-| Down-tilt | **Geometric rule (below)** | f = 1.0 (first order); alternative f = 0.5 | **Yes: f** |
+| Horizontal pattern | Generic, per band group ([antenna-priors.md](antenna-priors.md)) | 3GPP TR 36.814 shape `A(φ) = −min(12 (φ/φ₃dB)², A_m)`, φ₃dB 58–71° (85%) or 79–90° (15%), A_m 15–30 dB | Yes: φ₃dB |
+| Vertical pattern | Generic, per band group | 3GPP shape, θ₃dB ≈ 10° low band, ≈ 6° 1800/2100, ≈ 5° 2600; side-lobe floor 13–20 dB | Yes: θ₃dB |
+| Down-tilt | **Geometric rule (below)** | κ lognormal, median 1.5 (from real networks) | **Yes: κ** |
 | Validity interval | Operator; else delivery date | | — |
 
 ## Down-tilt rule
 
-First-order assumption: the operator aims the main beam at the ground at a fraction f of the distance to the nearest neighbouring site.
+First-order assumption: the operator aims the main beam at the ground at a fraction f of the distance to the nearest neighbouring site. Literature values and the implemented form (f = κ, g = 1, κ median 1.5, truncated, per band group): [antenna-priors.md](antenna-priors.md).
 
 ```
 d_nn   = distance to the nearest other site of the same operator (and band layer),

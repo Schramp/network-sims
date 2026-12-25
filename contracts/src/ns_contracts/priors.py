@@ -100,8 +100,10 @@ Prior = Annotated[Union[Fixed, Normal, LogNormal, Uniform, Triangular, Categoric
 def prior_from_estimate(e: Estimate) -> Fixed | Normal | Uniform:
     ref = f"cell estimate ({e.source.value})"
     if e.dist == "normal":
-        return Normal(mean=e.value, sd=e.spread or 0.0, source=PriorSource.case, reference=ref)
+        return Normal(mean=e.value, sd=e.spread or 0.0, lo=e.lo, hi=e.hi, source=PriorSource.case, reference=ref)
     if e.dist == "uniform":
         s = e.spread or 0.0
-        return Uniform(lo=e.value - s, hi=e.value + s, source=PriorSource.case, reference=ref)
+        lo = e.value - s if e.lo is None else max(e.value - s, e.lo)
+        hi = e.value + s if e.hi is None else min(e.value + s, e.hi)
+        return Uniform(lo=lo, hi=hi, source=PriorSource.case, reference=ref)
     return Fixed(value=e.value, source=PriorSource.case, reference=ref)

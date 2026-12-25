@@ -58,3 +58,16 @@ def test_likelihood_inputs_one_operator(profile, usage):
 
 def test_profile_content_id_stable(profile):
     assert content_id(profile) == content_id(profile.model_validate(profile.model_dump(mode="json")))
+
+
+def test_estimate_bounds_truncate_prior():
+    from ns_contracts.cells import Estimate, Source
+    from ns_contracts.priors import Normal, Uniform, prior_from_estimate
+
+    e = Estimate(value=1.0, dist="normal", spread=2.0, source=Source.prior, lo=0.0, hi=12.0)
+    p = prior_from_estimate(e)
+    assert isinstance(p, Normal) and (p.lo, p.hi) == (0.0, 12.0)
+    u = prior_from_estimate(Estimate(value=1.0, dist="uniform", spread=2.0, source=Source.prior, lo=0.0))
+    assert isinstance(u, Uniform) and (u.lo, u.hi) == (0.0, 3.0)
+    with pytest.raises(ValueError):
+        Estimate(value=-1.0, dist="normal", spread=1.0, source=Source.prior, lo=0.0)

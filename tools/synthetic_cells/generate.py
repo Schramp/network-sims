@@ -41,6 +41,8 @@ from osgeo import ogr, osr
 
 from ns_contracts import Cell, CellId, Estimate, Pattern3GPP, Position, Site, Source
 
+import antenna
+
 ogr.UseExceptions()
 osr.UseExceptions()
 
@@ -413,6 +415,8 @@ def main() -> None:
     area = ap.add_mutually_exclusive_group(required=True)
     area.add_argument("--bbox", help="xmin,ymin,xmax,ymax in the register CRS")
     area.add_argument("--circle", help="x,y,radius_m in the register CRS (installations within the radius)")
+    ap.add_argument("--antenna", help="antenna settings: antenna-settings.yaml[:name] (tilt, beamwidths, side lobes); "
+                    "without it tilt comes from the profile and the pattern is the TR 36.814 default")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", required=True, help="output path prefix")
     a = ap.parse_args()
@@ -439,6 +443,12 @@ def main() -> None:
     else:
         sites, cells = generate(rows, profile, mapping["crs"], a.seed)
 
+    antenna_meta = None
+    if a.antenna:
+        name, settings, sha = antenna.load_settings(a.antenna)
+        cells, ant_stats = antenna.apply(sites, cells, settings, a.seed)
+        antenna_meta = {"settings": name, "file_sha256": sha, "values": settings, "stats": ant_stats}
+
     truth = {
         "generator": "tools/synthetic_cells/generate.py",
         "seed": a.seed,
@@ -446,6 +456,7 @@ def main() -> None:
         "groups_sha256": hashlib.sha256(Path(a.groups).read_bytes()).hexdigest() if a.groups else None,
         "mode": "groups" if a.groups else "installations",
         "stats": stats,
+        "antenna": antenna_meta,
         "area": area_desc,
         "profile": profile,
         "register_rows_in_bbox": len(rows),
@@ -470,6 +481,8 @@ def main() -> None:
           + ", ".join(f"MNC {k}: {len(v)} sites" for k, v in sorted(per_op.items())))
     if stats:
         print(json.dumps(stats))
+    if antenna_meta:
+        print(json.dumps({"antenna": antenna_meta["settings"], **antenna_meta["stats"]}))
 
 
 if __name__ == "__main__":

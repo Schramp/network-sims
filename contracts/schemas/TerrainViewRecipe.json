@@ -113,7 +113,7 @@
       "type": "string"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.5.0/TerrainViewRecipe.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.6.0/TerrainViewRecipe.json",
   "properties": {
     "dataset": {
       "description": "TerrainDataset.id",

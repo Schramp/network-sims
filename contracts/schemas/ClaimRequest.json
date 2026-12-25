@@ -1,5 +1,5 @@
 {
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.5.0/ClaimRequest.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.6.0/ClaimRequest.json",
   "properties": {
     "implementation": {
       "title": "Implementation",

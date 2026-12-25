@@ -20,7 +20,7 @@ Run inside the geodata image (GDAL + contracts):
 ```sh
 docker run --rm -v "$PWD/tools/synthetic_cells:/t:ro" -v /path/to/register:/reg:ro -v /path/to/out:/out -w /t \
   ghcr.io/schramp/network-sims-geodata:latest python3 generate.py --register /reg/antennes.gpkg \
-  --groups /reg/antennes_groepen.ndjson.gz \
+  --groups /reg/antennes_groepen.ndjson.gz --antenna antenna-settings.yaml:literature-2026-12 \
   --mapping nl-antenneregister.yaml --profile profile-nl-lte.yaml --circle 84695,450378,5000 --seed 1 --out /out/ypenburg-c2-r5km-seed1
 ```
 
@@ -29,3 +29,11 @@ never bounding-box queries). For the Dutch register: layers `ms:Antennes` (insta
 `ms:Antennes_Groepen` (antennas; `AI_ID` links to the installation's `ANT_IDS`).
 
 Generated lists are not committed (they are derived data; keep them with the internal data).
+
+## Antenna priors
+
+`--antenna antenna-settings.yaml[:name]` sets tilt, vertical / horizontal beamwidth and side-lobe
+floors per band group from a named settings set (default `literature-2026-12`; `legacy-36814` is
+the earlier behaviour). Add a set to the YAML to try alternatives; the list records the set's name,
+values and file hash. Design and sources: `docs/components/antenna-priors.md`. Tests without GDAL:
+`python -m pytest tests/test_antenna.py` (needs `ns_contracts` and `pyyaml`).

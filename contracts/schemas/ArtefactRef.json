@@ -13,7 +13,7 @@
       "type": "string"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.5.0/ArtefactRef.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.6.0/ArtefactRef.json",
   "description": "Immutable stored object, addressed by the hash of its bytes.",
   "properties": {
     "bytes": {

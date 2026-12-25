@@ -118,6 +118,32 @@
           "title": "Dist",
           "type": "string"
         },
+        "hi": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "physical upper bound (truncates the distribution)",
+          "title": "Hi"
+        },
+        "lo": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "physical lower bound (truncates the distribution)",
+          "title": "Lo"
+        },
         "source": {
           "$ref": "#/$defs/Source"
         },
@@ -220,7 +246,7 @@
       "type": "string"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.5.0/Cell.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.6.0/Cell.json",
   "properties": {
     "arfcn": {
       "minimum": 0,

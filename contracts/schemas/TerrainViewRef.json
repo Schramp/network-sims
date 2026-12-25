@@ -236,7 +236,7 @@
       "type": "string"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.5.0/TerrainViewRef.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.6.0/TerrainViewRef.json",
   "description": "Reference used in job inputs. ``artefact`` is filled once the view exists.",
   "properties": {
     "artefact": {

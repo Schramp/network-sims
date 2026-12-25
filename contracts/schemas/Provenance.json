@@ -1,5 +1,5 @@
 {
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.5.0/Provenance.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.6.0/Provenance.json",
   "properties": {
     "contract_version": {
       "title": "Contract Version",

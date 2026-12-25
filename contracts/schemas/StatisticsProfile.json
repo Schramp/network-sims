@@ -1197,7 +1197,7 @@
       "type": "object"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.5.0/StatisticsProfile.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.6.0/StatisticsProfile.json",
   "properties": {
     "calibration": {
       "default": "literature-priors",

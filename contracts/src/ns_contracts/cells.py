@@ -36,11 +36,17 @@ class Estimate(Contract):
     dist: Literal["fixed", "normal", "uniform"] = "fixed"
     spread: float | None = Field(default=None, ge=0, description="sd (normal) or half-width (uniform)")
     source: Source
+    lo: float | None = Field(default=None, description="physical lower bound (truncates the distribution)")
+    hi: float | None = Field(default=None, description="physical upper bound (truncates the distribution)")
 
     @model_validator(mode="after")
     def _check_spread(self) -> "Estimate":
         if self.dist != "fixed" and self.spread is None:
             raise ValueError("spread is required unless dist is 'fixed'")
+        if self.lo is not None and self.hi is not None and self.lo > self.hi:
+            raise ValueError("lo must be <= hi")
+        if (self.lo is not None and self.value < self.lo) or (self.hi is not None and self.value > self.hi):
+            raise ValueError("value outside [lo, hi]")
         return self
 
 
