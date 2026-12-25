@@ -29,6 +29,9 @@ from pydantic import BaseModel, Field
 from ns_contracts import content_id
 
 from . import __version__
+from .behaviour import P_LAYERS, BehaviourStore
+from .behaviour import STYLE_VERSION as P_STYLE_VERSION
+from .behaviour import etag as p_etag
 from .data import LINK_BUDGET_FIELDS, AreaStore, PathLossCache
 from .tiles import LAYERS, STYLE_VERSION, TileEngine, point
 
@@ -52,6 +55,12 @@ class HttpOrchestrator:
     def manifest(self, area_id: str) -> list[dict]:
         return self.c.get(f"/areas/{area_id}/manifest").raise_for_status().json()
 
+    def job(self, job_id: str) -> dict:
+        r = self.c.get(f"/queue/jobs/{job_id}")
+        if r.status_code == 404:
+            raise KeyError(job_id)
+        return r.raise_for_status().json()
+
 
 class Overrides(BaseModel):
     """Link-budget overrides per cell key: only fields that need no new simulation."""
@@ -67,7 +76,40 @@ def create_app(orch=None, overrides_dir: str | None = None, cache: PathLossCache
     ov_dir = Path(overrides_dir or os.environ.get("GUI_OVERRIDES_DIR", "/data/gui/overrides"))
     ov_dir.mkdir(parents=True, exist_ok=True)
     engine = TileEngine(cache, composites=int(os.environ.get("GUI_COMPOSITE_CACHE", "800")))
+    behaviour = BehaviourStore(orch)
     app = FastAPI(title="network-sims gui-api", version=__version__)
+
+    def map_or_404(job_id: str):
+        try:
+            return behaviour.get(job_id)
+        except (KeyError, LookupError, StopIteration) as e:
+            raise HTTPException(404, f"no network-behaviour map for job {job_id}: {e}")
+
+    @app.get("/api/behaviour/{job_id}")
+    def behaviour_info(job_id: str) -> dict:
+        return {**map_or_404(job_id).info(), "style_version": P_STYLE_VERSION}
+
+    @app.get("/api/behaviour/{job_id}/point")
+    def behaviour_point(job_id: str, lon: float = Query(ge=-180, le=180), lat: float = Query(ge=-90, le=90)) -> dict:
+        return map_or_404(job_id).point(lon, lat)
+
+    @app.get("/api/behaviour/{job_id}/tiles/{layer}/{z}/{x}/{y}.png")
+    def behaviour_tile(job_id: str, layer: str, z: int, x: int, y: int, request: Request,
+                       cell: str | None = None) -> Response:
+        if layer not in P_LAYERS:
+            raise HTTPException(404, f"layer must be one of {P_LAYERS}")
+        if not (0 <= z <= 22 and 0 <= x < (1 << z) and 0 <= y < (1 << z)):
+            raise HTTPException(404, "tile out of range")
+        bm = map_or_404(job_id)
+        tag = '"%s"' % p_etag(job_id, layer, z, x, y, cell if layer == "pcell" else None)
+        cc = "private, max-age=86400, immutable"  # job results never change
+        if request.headers.get("if-none-match") == tag:
+            return Response(status_code=304, headers={"ETag": tag, "Cache-Control": cc})
+        try:
+            png = bm.tile(layer, z, x, y, cell)
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        return Response(png, media_type="image/png", headers={"ETag": tag, "Cache-Control": cc})
 
     def area_or_404(area_id: str):
         try:

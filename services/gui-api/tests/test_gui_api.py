@@ -1,6 +1,7 @@
 """gui-api against a synthetic area: two sources, free-space-like path loss, fake orchestrator."""
 
 import io
+import json
 import math
 from datetime import datetime, timezone
 
@@ -167,3 +168,39 @@ def test_http_revalidation(client):
     assert "immutable" in r.headers["cache-control"]
     r2 = client.get(url, headers={"If-None-Match": etag})
     assert r2.status_code == 304 and r2.content == b""
+
+
+def test_behaviour_map_layers(tmp_path):
+    """A network-behaviour map job result (top-K raster + JSON) served as tiles and point queries."""
+    orch = FakeOrch(tmp_path)
+    k, step, x0, y1, w, h = 2, 100.0, 83_000.0, 451_000.0, 40, 20
+    idx = np.zeros((k, h, w), np.float32)
+    idx[1] = 2
+    prob = np.stack([np.full((h, w), 0.7, np.float32), np.full((h, w), 0.2, np.float32)])
+    other, none = np.full((h, w), 0.08, np.float32), np.full((h, w), 0.02, np.float32)
+    tif = tmp_path / "serving-probability.tif"
+    with rasterio.open(tif, "w", driver="GTiff", width=w, height=h, count=2 * k + 2, dtype="float32", crs=CRS,
+                       transform=from_origin(x0, y1, step, step)) as ds:
+        for i, b in enumerate([*idx, *prob, other, none], 1):
+            ds.write(b, i)
+    cells = [{"index": i, "key": key, "arfcn": 1500, "colour": "#112233"} for i, key in
+             enumerate(["001-01-1", "001-01-2", "001-01-3"])]
+    js = tmp_path / "serving-probability.json"
+    js.write_text(json.dumps({"top_k": k, "cells": cells, "calibration": "literature-priors", "draws": [{}, {}]}))
+    jobs = {"sha256:map": {"status": "done", "result": {"artefacts": [{"uri": tif.as_uri()}, {"uri": js.as_uri()}]}}}
+    orch.job = lambda j: jobs[j] if j in jobs else (_ for _ in ()).throw(KeyError(j))
+    c = TestClient(create_app(orch, overrides_dir=str(tmp_path / "ov")))
+    info = c.get("/api/behaviour/sha256:map").json()
+    assert info["n_draws"] == 2 and info["calibration"] == "literature-priors" and "draws" not in info
+    lon, lat = ll(84_000, 450_500)
+    pt = c.get("/api/behaviour/sha256:map/point", params={"lon": lon, "lat": lat}).json()
+    assert pt["inside"] and [r["key"] for r in pt["cells"]] == ["001-01-1", "001-01-3"] and pt["p_none"] == 0.02
+    x, y = lonlat_tile(lon, lat, 13)
+    for layer, q in (("pml", {}), ("pmax", {}), ("pnone", {}), ("pcell", {"cell": "001-01-3"})):
+        r = c.get(f"/api/behaviour/sha256:map/tiles/{layer}/13/{x}/{y}.png", params=q)
+        assert r.status_code == 200, r.text
+        img = np.asarray(Image.open(io.BytesIO(r.content)))
+        assert (img[..., 3] > 0).any()
+        assert c.get(f"/api/behaviour/sha256:map/tiles/{layer}/13/{x}/{y}.png", params=q,
+                     headers={"if-none-match": r.headers["etag"]}).status_code == 304
+    assert c.get("/api/behaviour/sha256:nope").status_code == 404

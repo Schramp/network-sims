@@ -35,7 +35,8 @@
 <div id="app">
 <div id="side">
   <h1>network-sims</h1>
-  <div class="note">Simulated RSRP and strongest cell per operator. Not yet P(serving cell | location), not an LR.</div>
+  <div class="note">Simulated RSRP and strongest cell per operator. P(serving) layers come from a network-behaviour
+    map job: literature priors, <b>uncalibrated, not for casework</b>. Not an LR.</div>
   <label>Area <select id="area"></select></label>
   <div id="areainfo" class="muted"></div>
   <label>Operator (MNC) <select id="mnc"></select></label>
@@ -46,7 +47,15 @@
       <option value="margin">Margin to 2nd strongest</option>
       <option value="count">Cells within X dB of strongest</option>
       <option value="cell">Selected cell RSRP</option>
+      <optgroup label="P(serving) – needs a map job">
+        <option value="pml">Most likely serving cell</option>
+        <option value="pmax">P(most likely cell)</option>
+        <option value="pcell">P(selected cell)</option>
+        <option value="pnone">P(no service)</option>
+      </optgroup>
     </select></label>
+  <label>Map job <input id="pjob" size="28" placeholder="sha256:… (network-behaviour map)"></label>
+  <div id="pjobinfo" class="muted"></div>
   <label id="dbrow">X = <input type="number" id="db" value="6" min="1" max="20" step="1"> dB</label>
   <label>Opacity <input type="range" id="opacity" min="0" max="1" step="0.05" value="0.7"></label>
   <label><input type="checkbox" id="sectors" checked> Sector azimuths</label>
@@ -66,10 +75,13 @@
 <div id="map"></div>
 </div>
 <script>
-const S = { area: null, mnc: null, layer: 'best', cell: null, db: 6, ov: null, edits: {} };
+const S = { area: null, mnc: null, layer: 'best', cell: null, db: 6, ov: null, edits: {}, pjob: null };
+let PMAP = null;
+const isP = l => l && l[0] === 'p';
 let AREA = null, CELLS = [], BYKEY = {};
 const RAMPS = {
   rsrp: [[-130, '#313695'], [-115, '#4575b4'], [-105, '#74add1'], [-95, '#fee090'], [-85, '#fdae61'], [-75, '#f46d43'], [-60, '#a50026']],
+  p: [[0, '#440154'], [0.25, '#3b528b'], [0.5, '#21918c'], [0.75, '#5ec962'], [1, '#fde725']],
   margin: [[0, '#d7191c'], [3, '#fdae61'], [6, '#ffffbf'], [10, '#abd9e9'], [15, '#2c7bb6']],
 };
 const $ = id => document.getElementById(id);
@@ -77,12 +89,12 @@ const api = (p, opt) => fetch(p, opt).then(r => r.ok ? r.json() : r.text().then(
 
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
-  for (const k of ['area', 'mnc', 'layer', 'cell', 'ov']) if (h.get(k)) S[k] = h.get(k);
+  for (const k of ['area', 'mnc', 'layer', 'cell', 'ov', 'pjob']) if (h.get(k)) S[k] = h.get(k);
   if (h.get('db')) S.db = +h.get('db');
 }
 function writeHash() {
   const h = new URLSearchParams();
-  for (const k of ['area', 'mnc', 'layer', 'cell', 'ov', 'db']) if (S[k] !== null && S[k] !== '') h.set(k, S[k]);
+  for (const k of ['area', 'mnc', 'layer', 'cell', 'ov', 'db', 'pjob']) if (S[k] !== null && S[k] !== '') h.set(k, S[k]);
   history.replaceState(null, '', '#' + h.toString());
 }
 
@@ -98,6 +110,12 @@ map.addControl(new maplibregl.NavigationControl(), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }));
 
 function tileUrl() {
+  if (isP(S.layer)) {
+    if (!PMAP || (S.layer === 'pcell' && !S.cell)) return null;
+    const q = new URLSearchParams({ v: PMAP.style_version });
+    if (S.layer === 'pcell') q.set('cell', S.cell);
+    return `/api/behaviour/${encodeURIComponent(S.pjob)}/tiles/${S.layer}/{z}/{x}/{y}.png?${q}`;
+  }
   const q = new URLSearchParams({ db: S.db, v: AREA.style_version || '' });
   if (S.layer === 'cell') { if (!S.cell) return null; q.set('cell', S.cell); } else q.set('mnc', S.mnc);
   if (S.ov) q.set('ov', S.ov);
@@ -119,6 +137,13 @@ function refreshOverlay() {
 
 function legend() {
   $('dbrow').style.display = S.layer === 'count' ? '' : 'none';
+  if (['pmax', 'pcell', 'pnone'].includes(S.layer)) {
+    $('legend').style.background = `linear-gradient(to right, ${RAMPS.p.map(([v, c]) => `${c} ${v * 100}%`).join(',')})`;
+    $('legend-labels').innerHTML = '<span>0</span><span>0.5</span><span>1</span>';
+    return;
+  }
+  if (S.layer === 'pml') { $('legend').style.background = 'none';
+    $('legend-labels').innerHTML = '<span>cell colour; more opaque = more probable</span>'; return; }
   const ramp = S.layer === 'margin' ? RAMPS.margin : (S.layer === 'rsrp' || S.layer === 'cell') ? RAMPS.rsrp : null;
   if (ramp) {
     const lo = ramp[0][0], hi = ramp[ramp.length - 1][0];
@@ -183,13 +208,14 @@ function selectCell(key, fly = false) {
       <button id="apply">Apply</button></div>
     <div class="muted">Azimuth, tilt and power need no new simulation; the map recomputes.
       ${c.simulated ? '' : '<b>Propagation for this cell is not finished yet.</b>'}</div>
-    <button id="showcell">Show this cell's RSRP</button>`;
+    <button id="showcell">Show this cell's RSRP</button> ${PMAP ? '<button id="showpcell">Show P(this cell)</button>' : ''}`;
   $('apply').onclick = () => applyEdit(c.key, { azimuth_deg: +$('e_az').value, tilt_deg: +$('e_tilt').value,
                                                  rs_power_dbm: +$('e_pw').value });
   $('showcell').onclick = () => { S.layer = 'cell'; $('layer').value = 'cell'; refreshOverlay(); };
+  if (PMAP) $('showpcell').onclick = () => { S.layer = 'pcell'; $('layer').value = 'pcell'; refreshOverlay(); };
   if (fly) map.flyTo({ center: [c.lon, c.lat], zoom: Math.max(map.getZoom(), 14) });
   renderCellList(); refreshSectors();
-  if (S.layer === 'cell') refreshOverlay(); else writeHash();
+  if (S.layer === 'cell' || S.layer === 'pcell') refreshOverlay(); else writeHash();
 }
 
 async function applyEdit(key, fields) {
@@ -236,11 +262,17 @@ map.on('click', async e => {
   const q = new URLSearchParams({ lon: e.lngLat.lng, lat: e.lngLat.lat, mnc: S.mnc });
   if (S.ov) q.set('ov', S.ov);
   const r = await api(`/api/areas/${encodeURIComponent(S.area)}/point?${q}`);
+  let pp = null;
+  if (PMAP) { try { pp = await api(`/api/behaviour/${encodeURIComponent(S.pjob)}/point?lon=${e.lngLat.lng}&lat=${e.lngLat.lat}`); } catch { pp = null; } }
+  const P = Object.fromEntries(((pp && pp.cells) || []).map(c => [c.key, c.p]));
   if (!r.cells.length) { $('point').textContent = 'No cell of this operator within range.'; return; }
+  const pcol = !!(pp && pp.inside);
   $('point').innerHTML = `<div class="muted">${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)} ·
-    margin ${r.margin_db ?? '–'} dB</div><table><thead><tr><th></th><th>Cell</th><th>RSRP</th><th>Dist</th></tr></thead>
+    margin ${r.margin_db ?? '–'} dB${pcol ? ` · P(other) ${pp.p_other} · P(no service) ${pp.p_none}` : ''}</div>
+    <table><thead><tr><th></th><th>Cell</th><th>RSRP</th>${pcol ? '<th>P</th>' : ''}<th>Dist</th></tr></thead>
     <tbody>${r.cells.map(c => `<tr data-key="${c.key}"><td><span class="sw" style="background:${c.colour}"></span></td>
-    <td>${c.key}</td><td>${c.rsrp_dbm}</td><td>${(c.distance_m / 1000).toFixed(2)} km</td></tr>`).join('')}</tbody></table>`;
+    <td>${c.key}</td><td>${c.rsrp_dbm}</td>${pcol ? `<td>${P[c.key] !== undefined ? P[c.key].toFixed(2) : '<0.01'}</td>` : ''}
+    <td>${(c.distance_m / 1000).toFixed(2)} km</td></tr>`).join('')}</tbody></table>`;
   for (const tr of $('point').querySelectorAll('tbody tr')) tr.onclick = () => selectCell(tr.dataset.key, true);
 });
 
@@ -253,6 +285,19 @@ $('area').onchange = () => {
 $('mnc').addEventListener('change', () => { $('point').textContent = 'Click the map again for this operator.'; });
 $('mnc').onchange = () => { S.mnc = $('mnc').value; refreshOverlay(); refreshSectors(); renderCellList(); };
 $('layer').onchange = () => { S.layer = $('layer').value; refreshOverlay(); };
+async function loadPjob() {
+  PMAP = null; $('pjobinfo').textContent = '';
+  if (S.pjob) {
+    try {
+      PMAP = await api(`/api/behaviour/${encodeURIComponent(S.pjob)}`);
+      $('pjobinfo').innerHTML = `<span class="note">${PMAP.calibration}</span> · ${PMAP.cells.length} cells ·
+        ${PMAP.pixel_size_m} m · ${PMAP.n_draws} parameter draws · record kind ${PMAP.record_kind}`;
+    } catch (err) { $('pjobinfo').textContent = 'Not a finished network-behaviour map job.'; }
+  }
+  refreshOverlay();
+  if (S.cell) selectCell(S.cell);
+}
+$('pjob').onchange = () => { S.pjob = $('pjob').value.trim() || null; loadPjob(); };
 $('db').onchange = () => { S.db = +$('db').value; refreshOverlay(); };
 $('opacity').oninput = e => map.getLayer('sim') && map.setPaintProperty('sim', 'raster-opacity', +e.target.value);
 $('sectors').onchange = e => map.getLayer('sectors') && map.setLayoutProperty('sectors', 'visibility', e.target.checked ? 'visible' : 'none');
@@ -263,8 +308,9 @@ map.on('load', async () => {
   $('area').innerHTML = areas.map(a => `<option value="${a.area_id}">${a.name}</option>`).join('');
   if (!areas.length) { $('areainfo').textContent = 'No areas yet.'; return; }
   if (!areas.some(a => a.area_id === S.area)) S.area = areas[0].area_id;
-  $('area').value = S.area; $('layer').value = S.layer; $('db').value = S.db;
+  $('area').value = S.area; $('layer').value = S.layer; $('db').value = S.db; $('pjob').value = S.pjob || '';
   await loadArea(true);
+  if (S.pjob) await loadPjob();
 });
 </script>
 </body>
