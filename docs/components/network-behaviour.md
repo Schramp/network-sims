@@ -184,13 +184,15 @@ history; the dwell time decides how much of it is forgotten.
 |---|---|---|---|
 | **Static, long dwell** (home, hours) | Irrelevant | Stationary distribution of the chain at x (temporal fluctuation, priority-layer measurements, connection episodes with redirection / dedicated priorities all drive towards it) | Stationary distribution; cheap, per pixel |
 | **Semi-static** (crime scene, minutes) | Camped cell on arrival: chain run along approach paths into the area (road network as configuration data, or all directions with a stated prior) | Dwell T with local movement within radius r (shadowing varies over tens of metres, so movement partly re-randomises) | Distribution after T; moderate cost (short paths + neighbourhood) |
-| **Moving** (train, car) | Camped / serving cell at the start of the route window | Along the route at sampled speed and direction over a **spatially correlated** shadowing field; handover lags boundaries by ≈ v × TTT plus hysteresis in the direction of travel | Cell at the record time, and for last-known records the cell at t − A; expensive but limited to the route corridor |
+| **Moving** (train, car) | Camped / serving cell at the start of the trajectory (chain run in from before the first record) | Along the hypothesis' **trajectory x(t)** (one sampled variant and time offset per draw) over a **spatially correlated** shadowing field; handover lags boundaries by ≈ v × TTT plus hysteresis in the direction of travel | Cell at each record time; for last-known records the cell at t − A, with the position x(t − A) taken from the trajectory. All records along one draw share the fading realisation, so several records are handled jointly. Expensive but limited to the trajectory corridor |
 
 Consequences:
 
 - **Moving + last-known regime**: a data record of a travelling phone can carry a cell up to K
-  old; at 40 m/s and K = 5 min that is 12 km of route. The record's window is a route segment
-  [t − K, t], not a point.
+  old; at 40 m/s and K = 5 min that is 12 km of trajectory. With the trajectory as part of the
+  hypothesis the lag is exact: the record refers to x(t − A), A drawn per sample.
+- The same trajectory machinery serves wiretap sequences later (observed cell sequence
+  matched against x(t)).
 - **Vehicle penetration loss** (car roughly 5–10 dB, trains up to 20–30 dB with coated
   windows; values to verify and calibrate) is a hypothesis attribute like indoor loss.
 - Spatially correlated fields are needed only for the moving class and the approach paths of
