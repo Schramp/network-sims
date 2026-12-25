@@ -253,8 +253,20 @@ records there). Three changes, in this order:
 - Priority reselection uses `Srxlev = RSRP − q-RxLevMin > threshX-High`, so the effective
   threshold is `q-RxLevMin + threshX-High` (dBm).
 - The current prior (q-RxLevMin U(−128, −120) dBm, threshX-High U(6, 16) dB) gives
-  −122 … −104 dBm, which is too permissive for capacity layers.
-- Provisional prior: threshX-High U(14, 26) dB, i.e. ≈ −114 … −94 dBm absolute.
+  −122 … −104 dBm.
+- Measured configurations support it. The public MMLab dataset (Deng et al., IMC 2018,
+  <http://milab.cs.purdue.edu/mmlab_release/>; SIB1/3/5/6/7 of 32,000+ cells, 2017–2018, mostly
+  US, one European operator) gives, for targets with a higher priority than the serving cell:
+  - threshX-High median 8 dB in the US (p10–p90: 6–10), 16 dB for the European operator, 22 dB
+    in Asia (8–48);
+  - absolute threshold q-RxLevMin + threshX-High around **−116 dBm** in the US and Europe
+    (US p10–p90 −118 … −110), wider in Asia (−116 … −68);
+  - priorities usually rising with band: 2600 ≥ 1800 > 900/800 for most operators.
+
+  So "higher band, higher priority, low threshold" is common practice, and idle reselection to a
+  weaker cell on a higher-priority layer happens (about 20 % of such reselections in that
+  study). **Keep the current prior.** The far-cell artefact comes from the RSRP level and the
+  missing detection limit, not from the threshold.
 - To be replaced by per-operator values. Sources:
   - SIB5 (per target frequency: `threshX-High`, `threshX-Low`, `cellReselectionPriority`,
     `q-RxLevMin`) and SIB3 (`threshServingLow`, `s-NonIntraSearch`, `q-Hyst`), from modem logs
