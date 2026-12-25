@@ -91,4 +91,5 @@ def test_colocated_sites_are_no_neighbours():
     cells.append(_cell("s0b", 99, 1850.0, 1650))
     st = {"colocated_m": 100, "groups": [{"name": "all", "mhz": [0, 10000]}]}
     assert antenna.nearest_spacing(sites, cells, st)[("s0", "all")] == pytest.approx(500, abs=2)
-    assert antenna.nearest_spacing(sites, cells, {"groups": st["groups"]})[("s0", "all")] == pytest.approx(20, abs=1)
+    # without the exclusion the co-located antenna is the neighbour (floored at min_spacing_m, default 50 m)
+    assert antenna.nearest_spacing(sites, cells, {"groups": st["groups"]})[("s0", "all")] == 50.0
