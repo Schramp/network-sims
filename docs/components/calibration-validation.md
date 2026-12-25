@@ -81,6 +81,67 @@ From a held-out serving snapshot (true position x₀, serving cell c₀):
 
 Every metric is reported per stratum, with confidence intervals (bootstrap over **blocks**, not over points). The report compares implementation combinations side by side; it is stored with the profile and is the basis for choosing the default configuration.
 
+## Calibration experiment: usage profile and RRC state (two-phone test)
+
+Purpose: measure how the usage profile changes which cell ends up in records
+(`network-behaviour.md`, "Usage profile and RRC state" and "Push connections, keep-alives and
+record timing"). Drive surveys cannot do this: the survey phone's RRC state is not controlled
+and record timing is not observed.
+
+**Set-up.** Two (or more) phones of the same model, same operator, same SIM type, side by
+side (same position, same orientation, both indoors or both outdoors):
+
+| Phone | Role | Traffic |
+|---|---|---|
+| A, "data-heavy" | Connected-dominated | Continuous streaming / downloads (keeps RRC_CONNECTED) |
+| B, "chat-only" | Idle-dominated | Only the push / keep-alive behaviour under test (OS push, or the app / device type of interest), plus scripted messages at known times |
+| C (optional) | Idle control | No user traffic at all (only OS background and periodic TAU) |
+
+Each phone logs, with timestamps from a common clock (GNSS / NTP):
+
+- **Modem / RRC logs** (diagnostic-capable phone or modem logging): RRC connection set-up and
+  release, paging, service requests, handovers, measurement configuration (A3/A4/A5 thresholds,
+  time-to-trigger), serving and neighbour RSRP, and the broadcast idle parameters (SIB3/SIB5:
+  priorities, thresholds, Qhyst, Treselection).
+- **Application events**: keep-alives, pushes received, messages and calls sent/received.
+- **Operator records for the test SIMs** (with the operator's cooperation or via the lawful
+  route used in casework): call, SMS and data records with their cell and time stamps.
+
+**Scenarios** (each long enough to see many keep-alives; repeat on several days and times):
+
+1. Static, screen off (Doze can engage): several positions, including cell borders and places
+   where idle priority and connected steering are likely to disagree (low band strong, mid
+   band also available).
+2. Static, screen on / device kept awake.
+3. Walking and driving along fixed routes.
+4. Scripted calls and SMS, mobile-originated and mobile-terminated, at known times, for B and C.
+
+**Quantities to derive** (per operator, band combination, device type, scenario):
+
+| Quantity | From | Used for |
+|---|---|---|
+| Keep-alive / push interval K, with and without Doze | B's RRC set-ups vs application events | Regime weights; age bound of last-known cells |
+| Inactivity timer T_i, fast dormancy | Time from last packet to RRC release | Fraction of time connected |
+| Connected-time fraction per profile | A, B, C RRC state over time | π_r(u) in the regime mixture |
+| Idle-camped vs connected cell / band | A vs B at the same moment and place | P(c \| x, idle) vs P(c \| x, connected); size of the profile effect |
+| Handover / steering probability h(τ) after set-up | B and C: cell at set-up vs after τ, per record type | Transition kernel for call / SMS records |
+| Recorded moment per record type (start / answer / end) | Operator records vs logged events | τ per record type |
+| Age A of the cell in data records | Data-record cell and time vs B's last connection | Last-known regime: distribution of A, check of A ≤ K |
+| Idle parameters per cell / band | SIB3 / SIB5 | Priors for reselection rules |
+
+**Comparison with the model.** At each static position, compute P(c | x, u) with the
+network-behaviour model for profiles A, B, C and compare with the observed cell frequencies
+(calibration plot per profile). On routes, compare predicted and observed cell sequences.
+
+**Rules.**
+
+- Results are internal calibration data (operator, device type, timing); they enter the
+  statistics profile, not the public repository.
+- Use only own test SIMs and devices; no third-party traffic is logged.
+- Record phone models, firmware, OS version, app versions and operator configuration date:
+  intervals and steering change with software releases and network configuration.
+- Repeat when the operator changes network configuration (new bands, NSA/SA changes).
+
 ## Profile artefact
 
 - Parameters (point estimates + uncertainty or posterior samples) per index.
@@ -98,6 +159,8 @@ A case may only use a profile valid for its simulators, operator, band and date 
 - **5G**: no NR serving cells with identity in the current reference data (NSA); NR parameters start from priors only.
 
 ## Open questions
+
+- Which diagnostic tooling (phone model + logging tool) gives RRC, paging and SIB logs reliably on current Android versions; whether operator records for test SIMs can be obtained routinely for the two-phone experiment.
 
 - Compute location: the reference dataset is large; ingest runs where the data lives, but fitting and simulation need more CPU/RAM (and a GPU for Sionna RT) than a small server provides.
 - Whether controlled test calls (GPS-logged phone + operator CDRs) can be arranged to validate the survey-vs-CDR assumption.
