@@ -81,6 +81,37 @@ From a held-out serving snapshot (true position x₀, serving cell c₀):
 
 Every metric is reported per stratum, with confidence intervals (bootstrap over **blocks**, not over points). The report compares implementation combinations side by side; it is stored with the profile and is the basis for choosing the default configuration.
 
+## Matching measured cells to register antennas
+
+Measurements carry real cell identities (MCC, MNC, ECI, EARFCN, PCI, TA); simulations of test
+areas use synthetic cells built from the public register (position, height, azimuth, carrier, ERP
+per antenna). To compare them, each measured cell is linked to a register antenna; the synthetic
+cell on that antenna is then "the same cell". The same step links an operator's cell list to the
+register in casework, so it is built generically (`tools/cell_match`, planned).
+
+1. **Operator and carrier**: EARFCN → downlink frequency; it must be one of the operator
+   cluster's carriers (clusters from register carrier co-occurrence).
+2. **Site**: cells with the same eNB id (ECI >> 8) share a site. Candidates: the operator's
+   register installations within a few km of the measurements. Score each candidate with all
+   measurements of the eNB: TA distance (≈ 78 m steps, serving records), RSRP decay with
+   distance, measurement bearings inside the sectors' coverage. Keep the best candidate and the
+   margin to the runner-up as confidence.
+3. **Sector**: per cell (ECI & 0xFF), the bearing distribution of its measurements from the
+   site, matched to the register azimuths of that carrier at that installation (circular
+   nearest, assignment if needed). PCI structure (PCI div 3 per site, PCI mod 3 per sector) as a
+   check.
+4. **Output**: measured ECI → register antenna → synthetic cell, with confidence and status
+   (`matched`, `ambiguous`, `not in register`). Real cell identities: the table is internal data,
+   never in the repository. `not in register` cells (indoor, small cells, missing rows) measure
+   the register's completeness.
+
+Validation then compares, per measurement point, the measured serving cell with P(serving) of the
+matched synthetic cell (unmatched cells count under P(other)); tilt and beamwidth calibration
+uses the RSRP residuals of matched cells against elevation and bearing angle
+([antenna-priors.md](antenna-priors.md)). Measurements are dominated by one operator, so that
+operator's cells are calibrated first and the others keep the literature prior (shared
+hyperparameters across operators).
+
 ## Calibration experiment: usage profile and RRC state (two-phone test)
 
 Purpose: measure how the usage profile changes which cell ends up in records
