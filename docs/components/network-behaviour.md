@@ -19,12 +19,80 @@ Where propagation answers "how strong is each cell here?", this component answer
 | Layer / RAT priority | Idle phones camp on the highest-priority band/RAT that is good enough, not on the strongest cell (TS 36.304 / 38.304 absolute-priority reselection) | Per operator × band priority and thresholds; unknown → prior, calibrated from measurements |
 | Offsets and hysteresis | Qhyst, Qoffset, A3 offset, cell individual offset, time-to-trigger shift borders | Parameter distributions per operator × band × environment |
 | History / movement | Hysteresis makes the serving cell depend on where the phone came from | Static mode: average over approach directions. Dynamic mode: trajectories |
-| RRC state | Idle: camped cell (reselection rules). Connected: serving cell after handovers. CDRs do not say which state applied | Mixture over states with calibrated weights (CDR); wiretap sequences contain both kinds of transition |
+| RRC state | Idle: camped cell (reselection rules). Connected: serving cell after handovers. CDRs do not say which state applied | Mixture over regimes weighted by a **usage profile** (see "Usage profile and RRC state"); wiretap sequences contain both kinds of transition |
 | Device | Supported bands/RATs, measurement error, vendor implementation | Device offset and capability set; marginalised unless known |
 | Network state | Load balancing, outages, maintenance, temporary sites | Parameter uncertainty plus an "unexplained" floor |
 | 5G NSA / SA | NSA: the CDR usually shows the LTE anchor cell, not the NR cell. SA: NR cell recorded | Context: network mode per operator and date |
 | Carrier aggregation | Record shows primary cell (PCell) | PCell selection only |
 | Indoor / outdoor | Building entry loss (tens of dB) changes which cell wins | Hypothesis attribute or marginalised with a prior |
+
+## Usage profile and RRC state
+
+**Problem.** Two phones at the same spot can produce different cells in their records:
+
+- **Data-heavy user** (e.g. a teenager scrolling TikTok): video traffic keeps the phone in
+  RRC_CONNECTED almost continuously while in use. The cell is chosen by the *network*:
+  handover (A3 offset, hysteresis, time-to-trigger), inter-frequency steering and load
+  balancing (often towards capacity layers such as 1800 / 2600 MHz), PCell choice under
+  carrier aggregation.
+- **Chat-only device** (e.g. a SkyECC-type encrypted phone): a background push connection
+  with a keep-alive every few minutes and short message bursts. The phone is in RRC_IDLE most
+  of the time. The cell is chosen by the *phone* under idle reselection rules (TS 36.304):
+  absolute band priorities (it may camp on a priority layer that is 10–20 dB weaker than the
+  strongest cell), Qhyst and the "no measurement while serving is good" thresholds make it
+  sticky.
+
+So the usage profile changes both the band mix and the cell probabilities at the same x.
+
+**Model: mixture over regimes.**
+
+    P(c | x, u) = Σ_r  π_r(u, e) · P(c | x, r)
+
+| Regime r | When | P(c \| x, r) |
+|---|---|---|
+| **idle-origin** | Record at connection set-up from idle (message sent, call started by a mostly idle phone) | Idle-camped cell: reselection rules (priorities, thresholds, Qhyst) over RSRP realisations, averaged over approach history |
+| **connected** | Record during a long-lived connection | Starts from the idle-camped cell at set-up, then moves by handover and network steering; long connections converge to the network's connected-mode policy |
+| **last-known** | Record made while the phone is idle (periodic / partial data records, network-side events) carrying the cell of the *last* connection | Cell from the last connection, up to one keep-alive / traffic gap old; for a static hypothesis equal to idle-origin, for a moving phone a location at an earlier time (time-lag mixture with a motion model) |
+
+The last-known regime is forensically important: for a chat-only device a data record can
+show a cell from minutes earlier.
+
+**Regime weights from a traffic model** per usage profile u (record type e when known; CDRs
+often lack it, then e is marginalised over the profile's mix):
+
+- Parameters: burst rate λ (per hour, including keep-alives), burst duration D, network
+  inactivity timer T_i (typically seconds to tens of seconds; operator-specific, calibrate).
+- Fraction of time connected ≈ 1 − exp(−λ · (D + T_i)) (Poisson bursts; connected if a burst
+  started within the last D + T_i).
+- Illustration only, not calibrated: streaming during use → ≈ 1; chat device with a
+  5-minute keep-alive and ~20 messages per hour (λ ≈ 32 /h, D + T_i ≈ 12 s) → ≈ 10 %.
+- A record triggered by the device's own sparse activity is mostly idle-origin; a record
+  during heavy use mostly connected.
+
+**Where u comes from.**
+
+- Case information independent of location: device type (dedicated encrypted handset,
+  data-only SIM), seized-device data (app usage, screen time), non-location CDR / IPDR
+  attributes (data volumes, record types and rates). Conditioning on these is legitimate
+  because they say how the phone was used, not where; report which were used. Do not infer u
+  from the cell sequence and then reuse that sequence for location (double use of evidence).
+- Unknown: explicit prior over profiles plus sensitivity analysis (LR per profile), reported
+  like the indoor/outdoor mix (`lr-engine.md`).
+
+**Calibration.**
+
+- Idle parameters (priorities, thresholds, Qhyst, Treselection) are broadcast in SIB3/SIB5:
+  read them with a diagnostic-capable phone (modem logs) per operator and date.
+- Connected-mode policy (A3/A4/A5 thresholds, steering, inactivity timer): from the same logs
+  (RRC reconfiguration, measurement configuration, connection release).
+- Controlled experiment: two phones on the same routes and static points, one streaming
+  continuously, one idle with periodic small pings; compare serving cell and band
+  distributions. This directly measures the profile effect.
+- Survey data (`PhoneState`, see open questions) if it marks data activity.
+
+**UI.** A usage-profile switch (idle-dominated / connected-dominated / mixture) next to the
+planned indoor toggle (`web-ui.md` 5b), once this component exists; with RSRP alone the
+difference cannot be shown.
 
 ## Evidence sources
 
@@ -78,6 +146,22 @@ Unlike propagation, no existing open tool computes P(serving cell | x) with 3GPP
 
 Not considered: srsRAN (AGPL-3.0) and OpenAirInterface: real-time protocol stacks, not coverage tools. Vienna simulators: academic-only licence.
 
+### Decision (2026-12-25): own rules, simulators as reference
+
+Existing network simulators (ns-3 LENA, 5G-LENA, Simu5G, Vienna, srsRAN / OpenAirInterface)
+model mainly **connected-mode handover** for moving UEs, event by event. Idle-mode
+reselection (TS 36.304), which decides the cell of most records of a mostly idle phone, is
+rarely implemented, and none produces P(serving cell | x) maps with uncertainty. Therefore:
+
+- **#3 (own rule-based Monte Carlo)** is the main implementation: idle reselection and
+  connected-mode handover / steering as explicit, reviewable rules over RSRP realisations,
+  with the regime mixture above. Small, fast enough for maps, transparent in court.
+- **ns-3 LENA (#5)** is a reference for connected-mode handover with movement and, later, for
+  record sequences of moving phones; not in the production path.
+- **Calibration from measurements** (survey serving + neighbour RSRP: how often and by how
+  many dB the serving cell is not the strongest, per operator, band and regime) outweighs any
+  simulator default.
+
 ## Validation
 
 In the validation lane, per operator × band × environment, on held-out areas:
@@ -91,4 +175,6 @@ In the validation lane, per operator × band × environment, on held-out areas:
 - Whether Network Survey `PhoneState` messages reveal RRC state (idle vs connected), needed to calibrate the two selection regimes and the state mixture for CDRs.
 - Which motion model to use in `sequence_likelihood` (free movement with speed prior vs road / rail network) and how that choice is reported.
 - Wiretap location updates in practice: which events produce one (every reselection, only tracking-area updates, handovers in connected mode?) → defines the emission model. Validate with survey tracks converted to wiretap-like sequences.
+- Network inactivity timer and connected-mode steering policy per operator (needed for the regime weights); which record types (voice, SMS, data partial records) carry the current vs the last-known cell.
+- Typical traffic models (λ, D) for usage profiles; whether seized-device data can supply them per case.
 - 5G: no NR records in the sample of the reference dataset; NSA anchor behaviour must be calibrated from LTE records plus operator network-mode history.
