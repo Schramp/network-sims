@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+test = ["pytest>=8", "markdown>=3.5"]
 
 [tool.setuptools.dynamic]
 version = {attr = "gui_api.__version__"}

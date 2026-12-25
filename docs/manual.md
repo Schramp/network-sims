@@ -1,6 +1,8 @@
 # network-sims: user manual (state 2026-12-25)
 
-What works today, how to run it and how to read the results. Design documents are in
+What works today, how to run it and how to read the results. The GUI serves this manual as
+`/manual.html` (the ⓘ icons link to its sections); after editing this file run
+`python services/gui-api/tools/build_manual.py` (CI checks that the HTML is current). Design documents are in
 `docs/` (architecture, contracts, components); this manual covers only what is implemented.
 
 > **Status warning.** Everything below runs on **synthetic cell lists** and **literature /

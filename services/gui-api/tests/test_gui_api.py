@@ -212,3 +212,17 @@ def test_behaviour_map_layers(tmp_path):
         assert c.get(f"/api/behaviour/sha256:map/tiles/{layer}/13/{x}/{y}.png", params=q,
                      headers={"if-none-match": r.headers["etag"]}).status_code == 304
     assert c.get("/api/behaviour/sha256:nope").status_code == 404
+
+
+def test_manual_served_and_help_links_resolve(tmp_path):
+    import re
+    from pathlib import Path
+
+    static = Path(__file__).resolve().parents[1] / "static"
+    html = (static / "manual.html").read_text()
+    ids = set(re.findall(r'id="([^"]+)"', html))
+    links = re.findall(r'href="/manual\.html#([^"]+)"', (static / "index.html").read_text())
+    assert links and not [a for a in links if a not in ids], "rebuild: python tools/build_manual.py"
+    c = TestClient(create_app(FakeOrch(tmp_path), overrides_dir=str(tmp_path / "ov")))
+    r = c.get("/manual.html")
+    assert r.status_code == 200 and "network-sims" in r.text

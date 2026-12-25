@@ -20,6 +20,11 @@ jobs:
       - run: pip install -e 'contracts[test]' -e 'libs/linkbudget[test]'
       - run: python -m pytest contracts
       - run: python -m pytest libs/linkbudget
+      - name: Manual HTML is current (docs/manual.md -> services/gui-api/static/manual.html)
+        run: |
+          pip install 'markdown>=3.5'
+          python services/gui-api/tools/build_manual.py
+          git diff --exit-code services/gui-api/static/manual.html || { echo "run: python services/gui-api/tools/build_manual.py"; exit 1; }
 
   geodata:
     needs: contracts

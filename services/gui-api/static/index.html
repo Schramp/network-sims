@@ -29,17 +29,19 @@
   #celllist { max-height: 260px; overflow-y: auto; }
   .edit input { width: 64px; }
   button { font: inherit; }
+  a.info { text-decoration: none; color: #2a6fb0; font-size: 13px; margin-left: 3px; }
+  a.info:hover { color: #0b3d6b; }
 </style>
 </head>
 <body>
 <div id="app">
 <div id="side">
-  <h1>network-sims</h1>
+  <h1>network-sims <a class="info" href="/manual.html" target="manual" title="Manual" style="font-size:12px">ⓘ manual</a></h1>
   <div class="note">Simulated RSRP and strongest cell per operator. P(serving) layers come from a network-behaviour
-    map job: literature priors, <b>uncalibrated, not for casework</b>. Not an LR.</div>
-  <label>Area <select id="area"></select></label>
+    map job: literature priors, <b>uncalibrated, not for casework</b>. Not an LR. <a class="info" href="/manual.html#6-reading-the-results" target="manual" title="How to read the results">ⓘ</a></div>
+  <label>Area <select id="area"></select> <a class="info" href="/manual.html#3-area-simulations" target="manual" title="Area simulations">ⓘ</a></label>
   <div id="areainfo" class="muted"></div>
-  <label>Operator (MNC) <select id="mnc"></select></label>
+  <label>Operator (MNC) <select id="mnc"></select> <a class="info" href="/manual.html#41-side-panel" target="manual" title="Side panel">ⓘ</a></label>
   <label>Layer
     <select id="layer">
       <option value="best">Strongest cell</option>
@@ -53,21 +55,21 @@
         <option value="pcell">P(selected cell)</option>
         <option value="pnone">P(no service)</option>
       </optgroup>
-    </select></label>
-  <label>Map job <select id="pjob" style="max-width: 230px"></select> <button id="pjobreload" title="reload list">↻</button></label>
+    </select> <a class="info" href="/manual.html#42-layers" target="manual" title="Layers">ⓘ</a></label>
+  <label>Map job <select id="pjob" style="max-width: 230px"></select> <button id="pjobreload" title="reload list">↻</button> <a class="info" href="/manual.html#51-map-pserving-cell-x" target="manual" title="Map jobs">ⓘ</a></label>
   <div id="pjobinfo" class="muted"></div>
   <label id="dbrow">X = <input type="number" id="db" value="6" min="1" max="20" step="1"> dB</label>
   <label>Opacity <input type="range" id="opacity" min="0" max="1" step="0.05" value="0.7"></label>
   <label><input type="checkbox" id="sectors" checked> Sector azimuths</label>
   <div id="legend"></div><div id="legend-labels"></div>
 
-  <h2>Point</h2>
+  <h2>Point <a class="info" href="/manual.html#43-clicking-the-map-point" target="manual" title="Point queries">ⓘ</a></h2>
   <div id="point" class="muted">Click the map: all cells of the operator at that spot, strongest first.</div>
 
-  <h2>Cell</h2>
+  <h2>Cell <a class="info" href="/manual.html#44-cells-and-edits" target="manual" title="Cells and edits">ⓘ</a></h2>
   <div id="cell" class="muted">Select a cell in the list, on the map or in the point table.</div>
 
-  <h2>Cells <span id="ncells" class="muted"></span></h2>
+  <h2>Cells <span id="ncells" class="muted"></span> <a class="info" href="/manual.html#44-cells-and-edits" target="manual" title="Cells and edits">ⓘ</a></h2>
   <div class="muted">Edits: <span id="nedits">none</span> <button id="reset" disabled>Reset</button></div>
   <div id="celllist"><table><thead><tr><th></th><th>Cell</th><th>EARFCN</th><th>Az</th><th>Tilt</th></tr></thead>
     <tbody id="cells"></tbody></table></div>

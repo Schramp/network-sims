@@ -235,6 +235,10 @@ def create_app(orch=None, overrides_dir: str | None = None, cache: PathLossCache
         def index() -> FileResponse:
             return FileResponse(STATIC / "index.html")
 
+        @app.get("/manual.html")
+        def manual() -> FileResponse:
+            return FileResponse(STATIC / "manual.html")
+
     return app
 
 

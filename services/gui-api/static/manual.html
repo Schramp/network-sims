@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>network-sims manual</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { font: 15px/1.55 system-ui, sans-serif; max-width: 920px; margin: 0 auto; padding: 16px 24px 60px; color: #222; }
+h1 { font-size: 24px; } h2 { font-size: 19px; border-top: 1px solid #ddd; padding-top: 14px; margin-top: 28px; }
+h3 { font-size: 16px; }
+code { background: #f3f3f3; padding: 1px 4px; border-radius: 3px; font-size: 13px; }
+pre { background: #f6f6f6; padding: 10px 12px; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; margin: 8px 0; }
+th, td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; vertical-align: top; font-size: 14px; }
+th { background: #f6f6f6; }
+blockquote { border-left: 4px solid #e0a030; background: #fff7e6; margin: 10px 0; padding: 6px 12px; }
+:target { background: #fff3c4; }
+nav.toc { background: #fafafa; border: 1px solid #e4e4e4; padding: 6px 14px; font-size: 14px; }
+.back { font-size: 13px; }
+</style>
+</head>
+<body>
+<!-- generated from docs/manual.md by services/gui-api/tools/build_manual.py; do not edit -->
+<p class="back"><a href="/">&larr; back to the map</a></p>
+<nav class="toc"><div class="toc">
+<ul>
+<li><a href="#1-what-the-system-does">1. What the system does</a></li>
+<li><a href="#2-running-the-stack">2. Running the stack</a><ul>
+<li><a href="#21-worker-digitalocean-short-lived">2.1 Worker (DigitalOcean, short-lived)</a></li>
+<li><a href="#22-opening-the-gui">2.2 Opening the GUI</a></li>
+</ul>
+</li>
+<li><a href="#3-area-simulations">3. Area simulations</a></li>
+<li><a href="#4-the-gui">4. The GUI</a><ul>
+<li><a href="#41-side-panel">4.1 Side panel</a></li>
+<li><a href="#42-layers">4.2 Layers</a></li>
+<li><a href="#43-clicking-the-map-point">4.3 Clicking the map (Point)</a></li>
+<li><a href="#44-cells-and-edits">4.4 Cells and edits</a></li>
+</ul>
+</li>
+<li><a href="#5-network-behaviour-jobs">5. Network behaviour jobs</a><ul>
+<li><a href="#51-map-pserving-cell-x">5.1 Map: P(serving cell | x)</a></li>
+<li><a href="#52-likelihood-pe-h-and-lr">5.2 Likelihood: P(E | H) and LR</a></li>
+</ul>
+</li>
+<li><a href="#6-reading-the-results">6. Reading the results</a></li>
+<li><a href="#7-known-limitations-v0">7. Known limitations (v0)</a></li>
+</ul>
+</div>
+</nav>
+<h1 id="network-sims-user-manual-state-2026-12-25">network-sims: user manual (state 2026-12-25)</h1>
+<p>What works today, how to run it and how to read the results. The GUI serves this manual as
+<code>/manual.html</code> (the ⓘ icons link to its sections); after editing this file run
+<code>python services/gui-api/tools/build_manual.py</code> (CI checks that the HTML is current). Design documents are in
+<code>docs/</code> (architecture, contracts, components); this manual covers only what is implemented.</p>
+<blockquote>
+<p><strong>Status warning.</strong> Everything below runs on <strong>synthetic cell lists</strong> and <strong>literature /
+expert priors</strong>. Nothing is calibrated against measurements. Outputs are marked
+<code>literature-priors</code> and are <strong>not for casework</strong>.</p>
+</blockquote>
+<h2 id="1-what-the-system-does">1. What the system does</h2>
+<pre><code>cell list ──► area simulation (path loss per radio source) ──► GUI: RSRP / strongest cell
+                                                          └──► network behaviour (Monte Carlo)
+                                                                 ├─ map: P(serving cell | x)
+                                                                 └─ likelihood: P(E | H), LR
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Component</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cell list</td>
+<td><code>tools/synthetic_cells</code> (synthetic operators from a public antenna register)</td>
+<td>sites + cells JSON (contract shapes)</td>
+</tr>
+<tr>
+<td>Area simulation</td>
+<td>orchestrator + runner + <code>prop-crc-covlib</code> (Longley-Rice, ITU-R P.1812 with DTM + DSM, …)</td>
+<td>one isotropic path loss raster per radio source (site position × height × frequency)</td>
+</tr>
+<tr>
+<td>Link budget</td>
+<td><code>libs/linkbudget</code>, <code>libs/area</code></td>
+<td>RSRP per cell = power + antenna pattern (azimuth, tilt) − path loss; computed on the fly</td>
+</tr>
+<tr>
+<td>Network behaviour</td>
+<td><code>services/nb-mc</code></td>
+<td>P(serving cell | x) maps; likelihoods and LRs for hypotheses</td>
+</tr>
+<tr>
+<td>GUI</td>
+<td><code>services/gui-api</code> (MapLibre front end)</td>
+<td>interactive map</td>
+</tr>
+</tbody>
+</table>
+<p>Path loss does not depend on azimuth, tilt or power, so those can be edited in the GUI without
+a new simulation. Height, position and band changes need new propagation.</p>
+<h2 id="2-running-the-stack">2. Running the stack</h2>
+<p>Everything runs in Docker Compose (<code>deploy/compose.yaml</code>); images come from GHCR (built by CI).
+All ports bind to <code>127.0.0.1</code> only: there is no public access yet (later: Caddy + oauth2-proxy).</p>
+<table>
+<thead>
+<tr>
+<th>Port (worker localhost)</th>
+<th>Service</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8001</td>
+<td>orchestrator (queue, areas, job listing)</td>
+</tr>
+<tr>
+<td>8002</td>
+<td>geodata</td>
+</tr>
+<tr>
+<td>8080</td>
+<td>static dev viewer</td>
+</tr>
+<tr>
+<td>8090</td>
+<td>gui-api + GUI</td>
+</tr>
+</tbody>
+</table>
+<h3 id="21-worker-digitalocean-short-lived">2.1 Worker (DigitalOcean, short-lived)</h3>
+<p>On the control host, from the repo copy (<code>~/network-sims</code>):</p>
+<pre><code class="language-sh">infra/scripts/worker.sh up s-8vcpu-16gb       # create, wait for cloud-init (TTL 4 h, watchdog destroys it)
+infra/scripts/worker.sh extend 4              # keep it 4 more hours
+infra/scripts/worker.sh sync                  # copy the repo copy to /work/network-sims on the worker
+infra/scripts/worker.sh ssh [cmd]             # shell / command on the worker
+infra/scripts/worker.sh status
+infra/scripts/worker.sh down                  # destroy (droplet, firewall, ssh key)
+</code></pre>
+<p>First start on a new worker:</p>
+<pre><code class="language-sh">cd /work/network-sims/deploy
+printf 'POSTGRES_PASSWORD=%s\nORCH_WORKER_TOKEN=%s\nTAG=latest\n' &quot;$(openssl rand -hex 16)&quot; &quot;$(openssl rand -hex 16)&quot; &gt; .env
+docker compose pull &amp;&amp; docker compose up -d
+</code></pre>
+<p>Restoring earlier work (areas and their path loss) from a backup: <code>pg_restore</code> the database
+dump into the <code>postgres</code> service, and untar the results archive into the <code>results</code> volume at
+<code>/data/results</code> (the stored artefact URIs are <code>file:///data/results/...</code>, so paths must match).
+Updating after a CI build: <code>docker compose pull &lt;service&gt; &amp;&amp; docker compose up -d &lt;service&gt;</code>.</p>
+<h3 id="22-opening-the-gui">2.2 Opening the GUI</h3>
+<p>From a laptop, through the control host (which forwards to the worker's localhost):</p>
+<pre><code class="language-sh">ssh -t -L 8090:127.0.0.1:18090 &lt;control-host&gt; '~/network-sims/infra/scripts/worker.sh tunnel 18090 8090'
+</code></pre>
+<p>Then open <a href="http://localhost:8090/">http://localhost:8090/</a>. The GUI state (area, operator, layer, cell, edits, map job)
+is kept in the URL after <code>#</code>, so a URL can be bookmarked or shared.</p>
+<p>Privacy note: the GUI still loads OpenStreetMap tiles and MapLibre from public CDNs, which
+reveals the viewed area to those parties. Self-hosting is required before case data is used.</p>
+<h2 id="3-area-simulations">3. Area simulations</h2>
+<p>An <strong>area</strong> = all radio sources of a cell list, each simulated on its own grid (site ± range).
+Jobs are content-addressed and area-independent: overlapping areas reuse finished jobs.</p>
+<pre><code class="language-sh"># synthetic operators (internal output; never commit generated lists)
+python3 tools/synthetic_cells/generate.py --register antennes.gpkg --mapping nl-antenneregister.yaml \
+    --profile profile-nl-lte.yaml --circle &lt;x&gt;,&lt;y&gt;,5000 --seed 1 --out &lt;prefix&gt;
+
+# submit (on the worker), follow progress
+python3 deploy/scripts/submit_area.py &lt;prefix&gt;.truth.json --name &lt;name&gt; --pixel 25 --range 5000 \
+    --model LONGLEY_RICE            # or ITU_R_P_1812 (uses the surface model DSM)
+</code></pre>
+<p><code>GET /areas</code> on the orchestrator lists areas with job counts; the GUI shows them in the
+<strong>Area</strong> drop-down. A typical 5 km area (702 radio sources) takes ~1 h for P.1812 on 8 vCPUs.</p>
+<h2 id="4-the-gui">4. The GUI</h2>
+<h3 id="41-side-panel">4.1 Side panel</h3>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Area</strong></td>
+<td>area simulation to show (name; implementation, model, pixel size and job counts below it)</td>
+</tr>
+<tr>
+<td><strong>Operator (MNC)</strong></td>
+<td>operator whose cells compete; a phone only uses its own operator's cells</td>
+</tr>
+<tr>
+<td><strong>Layer</strong></td>
+<td>what the map colours (see 4.2)</td>
+</tr>
+<tr>
+<td><strong>X dB</strong></td>
+<td>threshold for the "cells within X dB" layer</td>
+</tr>
+<tr>
+<td><strong>Map job</strong></td>
+<td>finished network-behaviour map for this area (drop-down, ↻ reloads the list)</td>
+</tr>
+<tr>
+<td><strong>Opacity</strong></td>
+<td>of the coloured layer</td>
+</tr>
+<tr>
+<td><strong>Sector azimuths</strong></td>
+<td>lines from each site in the cell's direction and colour; longer = lower frequency band</td>
+</tr>
+</tbody>
+</table>
+<h3 id="42-layers">4.2 Layers</h3>
+<p>Simulation layers (mean RSRP, no fading, no cell-selection rules):</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strongest cell</td>
+<td>cell with the highest mean RSRP (cell colour)</td>
+</tr>
+<tr>
+<td>Strongest RSRP</td>
+<td>that RSRP in dBm</td>
+</tr>
+<tr>
+<td>Margin to 2nd strongest</td>
+<td>dB between best and second best; small = border region, several cells plausible</td>
+</tr>
+<tr>
+<td>Cells within X dB</td>
+<td>number of cells within X dB of the strongest</td>
+</tr>
+<tr>
+<td>Selected cell RSRP</td>
+<td>RSRP of the selected cell everywhere</td>
+</tr>
+</tbody>
+</table>
+<p>P(serving) layers (need a <strong>Map job</strong>; only for that job's operator):</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Most likely serving cell</td>
+<td>cell with the highest P(serving); more opaque = more probable</td>
+</tr>
+<tr>
+<td>P(most likely cell)</td>
+<td>0–1: how decisive a location is (yellow ≈ one cell, purple ≈ several compete)</td>
+</tr>
+<tr>
+<td>P(selected cell)</td>
+<td>probability that the selected cell serves, per location = <strong>likelihood surface</strong> of one record with that cell (see 6)</td>
+</tr>
+<tr>
+<td>P(no service)</td>
+<td>probability of no suitable cell</td>
+</tr>
+</tbody>
+</table>
+<p>Differences between "Strongest cell" and "Most likely serving cell" come from the cell-selection
+rules: band priorities (a weaker cell on a preferred band can win), hysteresis, fading.</p>
+<h3 id="43-clicking-the-map-point">4.3 Clicking the map (Point)</h3>
+<ul>
+<li><strong>P(serving)</strong> table (when a map job of this operator is selected): the most likely cells with
+  their probability and RSRP; listed cells + P(other) + P(no service) = 1.</li>
+<li><strong>RSRP</strong> table: the operator's cells at that point, strongest first, with distance.</li>
+<li>Click a row to select the cell (the map flies to it).</li>
+</ul>
+<h3 id="44-cells-and-edits">4.4 Cells and edits</h3>
+<p>The <strong>Cells</strong> list shows the operator's cells (colour, key <code>mcc-mnc-eci</code>, EARFCN, azimuth,
+tilt). Selecting a cell (list, sector line or point table) opens the <strong>Cell</strong> panel:</p>
+<ul>
+<li>Edit <strong>azimuth, tilt, power</strong> and press <strong>Apply</strong>: the map recomputes immediately (no new
+  simulation). Edits are stored server-side under an id (<code>ov</code> in the URL); <strong>Reset</strong> removes them.</li>
+<li><strong>Show this cell's RSRP</strong> / <strong>Show P(this cell)</strong> switch to the matching layer.</li>
+</ul>
+<p>Edits apply to the simulation layers only; P(serving) maps are fixed job results (rerun the map
+job to include changed parameters).</p>
+<h2 id="5-network-behaviour-jobs">5. Network behaviour jobs</h2>
+<p>Both job types take finished areas (one per propagation model; several = model ensemble), a
+<strong>statistics profile</strong> (priors for shadowing, model bias, idle / connected rules, device
+offset, ε floor) and a <strong>usage profile</strong>. Bundled defaults:
+<code>services/nb-mc/src/nb_mc/profiles/literature-lte-v0.json</code> (every prior has a source note) and
+<code>usage-presets.json</code> with <code>data-heavy</code>, <code>chat-only</code>, <code>idle-only</code>.</p>
+<h3 id="51-map-pserving-cell-x">5.1 Map: P(serving cell | x)</h3>
+<pre><code class="language-sh">python3 deploy/scripts/submit_behaviour.py map --name &quot;Ypenburg · op 01 · chat-only&quot; \
+    --area &lt;area-id&gt;=crc-covlib:LONGLEY_RICE --area &lt;area-id&gt;=crc-covlib:ITU_R_P_1812 \
+    --mcc 001 --mnc 01 --usage chat-only --pixel 50 [--record-type sms|voice_start|voice_end|data] \
+    [--bbox lon_min,lat_min,lon_max,lat_max] [--sampling '{&quot;outer_draws&quot;: 20, &quot;inner_draws&quot;: 10}']
+</code></pre>
+<ul>
+<li><code>--name</code> is a label shown in the GUI drop-down; it is not part of the job id (resubmitting
+  the same job with another name renames it, no recomputation).</li>
+<li>Default extent: the operator's sites plus 1 km. Ypenburg, 50 m, 47 k pixels, 744 cells,
+  20 × 10 draws: ~13 min on 8 vCPUs.</li>
+<li>Output: a raster with the top-8 cells and probabilities per pixel + P(other) + P(no service),
+  and a JSON with the cell table and every parameter draw.</li>
+</ul>
+<h3 id="52-likelihood-pe-h-and-lr">5.2 Likelihood: P(E | H) and LR</h3>
+<p>Evidence and hypotheses are JSON files in contract shapes (<code>contracts/schemas/Evidence.json</code>,
+<code>Hypothesis.json</code>):</p>
+<pre><code class="language-json">{&quot;records&quot;: [{&quot;cell&quot;: {&quot;mcc&quot;: &quot;001&quot;, &quot;mnc&quot;: &quot;01&quot;, &quot;technology&quot;: &quot;lte&quot;, &quot;eci&quot;: 247367936},
+              &quot;record_type&quot;: &quot;sms&quot;}]}
+</code></pre>
+<pre><code class="language-json">[{&quot;id&quot;: &quot;H1&quot;, &quot;label&quot;: &quot;address A&quot;, &quot;location&quot;: {&quot;kind&quot;: &quot;point&quot;,
+   &quot;position&quot;: {&quot;lon&quot;: 4.3626, &quot;lat&quot;: 52.0369}, &quot;sigma_m&quot;: 25}},
+ {&quot;id&quot;: &quot;H2&quot;, &quot;label&quot;: &quot;area B&quot;, &quot;location&quot;: {&quot;kind&quot;: &quot;area&quot;, &quot;polygon&quot;: [
+   {&quot;lon&quot;: 4.37, &quot;lat&quot;: 52.04}, {&quot;lon&quot;: 4.38, &quot;lat&quot;: 52.04}, {&quot;lon&quot;: 4.38, &quot;lat&quot;: 52.045}]}}]
+</code></pre>
+<pre><code class="language-sh">python3 deploy/scripts/submit_behaviour.py likelihood --name &quot;test case&quot; \
+    --area &lt;area-id&gt;=crc-covlib:LONGLEY_RICE --evidence ev.json --hypotheses hyps.json --usage chat-only
+</code></pre>
+<p>Result (<code>likelihood.json</code>): per hypothesis log10 P(E | H) and per pair log10 LR, each as
+median, mean, 5–95 % interval over the parameter draws and Monte Carlo standard error; plus
+every draw's parameters and likelihoods (for sensitivity analysis). Several records under one
+hypothesis share the shadowing realisation (not a naive product). Default sampling for
+likelihoods is 200 × 50 draws; only the hypotheses' pixels are computed.</p>
+<p>v0 supports <strong>static</strong> hypotheses (point ± σ, polygon) only; semi-static (crime scene with
+approach paths) and moving (trajectory) hypotheses are designed but not implemented.</p>
+<h2 id="6-reading-the-results">6. Reading the results</h2>
+<ul>
+<li><strong>A map is not an LR.</strong> P(cell | x) is the forward model: if the phone were at x (static,
+  long dwell, given usage profile and record type), which cell would appear in a record. It
+  sums to 1 over cells at one location.</li>
+<li><strong>Evidence turns it into a likelihood.</strong> For an observed cell c, P(c | x) over x is the
+  likelihood surface ("P(selected cell)" layer). It does not sum to 1 over the map; "probability
+  per m²" only exists after normalising (flat prior).</li>
+<li><strong>Evaluative LR</strong> = likelihood ratio between hypotheses fixed <em>before</em> seeing the evidence:
+  use the likelihood job.</li>
+<li><strong>Investigative LR map</strong> (H1 = best location chosen from the evidence): every value ≤ 1
+  relative to the best point; for finding where to look, never for evaluating. Not in the GUI yet.</li>
+<li><strong>Several records</strong>: do not multiply single-record maps (shared fading); use the likelihood job.</li>
+<li><strong>Assumptions to state</strong> with every number: operator, usage profile, record type, dynamics
+  (static), outdoor at 1.5 m, models in the ensemble, profile name and its calibration status.</li>
+</ul>
+<h2 id="7-known-limitations-v0">7. Known limitations (v0)</h2>
+<ul>
+<li>Priors are literature / expert values; no calibration lane yet (survey ingest, two-phone
+  experiment: <code>docs/components/calibration-validation.md</code>).</li>
+<li>Simplified rules: higher-priority layers measured at the 36.304 minimum rate; connected mode
+  only A3 within the layer and A4 steering to one preferred layer; no carrier aggregation.</li>
+<li>No spatially correlated shadowing; no indoor / vehicle loss; heights not varied.</li>
+<li>Cells outside the configured LTE layers (e.g. supplemental downlink) cannot be camped on; no 5G.</li>
+<li>GUI: no evidence / hypothesis panel; P(serving) maps per operator and per usage profile are
+  separate jobs.</li>
+<li>Third-party map tiles and CDN in the GUI (see 2.2).</li>
+</ul>
+<p>Full list of simplifications: <code>docs/components/network-behaviour-mc.md</code> §9.</p>
+</body>
+</html>
