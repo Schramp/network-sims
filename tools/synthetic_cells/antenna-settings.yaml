@@ -41,6 +41,9 @@ settings:
     # Coverage edge = kappa x nearest same-band site distance. Median 1.5 reproduces the ~4° and
     # ~6° average tilts of the two documented real networks; per operator.
     kappa: {dist: lognormal, median: 1.5, sigma_log: 0.5}
+    # central (default): kappa and the band offsets at their central values for the synthetic truth
+    # (one list = one typical network); draw: one random draw per operator (a planning style)
+    operator_hyperparameters: central
     groups:
       - name: low            # 700 / 800 / 900 MHz: coverage layer, longer beams on short panels
         mhz: [600, 1000]

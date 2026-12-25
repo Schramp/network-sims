@@ -18,7 +18,7 @@ Tilt models:
 
 Draw hierarchy (all seeded from the run seed, so a list is reproducible):
 
-- per operator: κ, δ per band group;
+- per operator: κ, δ per band group (central values unless ``operator_hyperparameters: draw``);
 - per (site, band group): vertical / horizontal beamwidth, side-lobe floors (one antenna type);
 - per cell: ε.
 
@@ -48,6 +48,25 @@ def load_settings(spec: str) -> tuple[str, dict, str]:
     if name not in doc["settings"]:
         raise SystemExit(f"antenna settings '{name}' not in {path}: {sorted(doc['settings'])}")
     return name, doc["settings"][name], hashlib.sha256(raw).hexdigest()
+
+
+def central(spec) -> float:
+    """Central value of a distribution spec (mean / median / midpoint; mixtures: weighted mean)."""
+    if isinstance(spec, (int, float)):
+        return float(spec)
+    d = spec["dist"]
+    if d == "fixed":
+        return float(spec["value"])
+    if d == "normal":
+        return min(max(spec["mean"], spec.get("lo", -math.inf)), spec.get("hi", math.inf))
+    if d == "lognormal":
+        return float(spec["median"])
+    if d == "uniform":
+        return (spec["lo"] + spec["hi"]) / 2
+    if d == "mixture":
+        w = sum(c["w"] for c in spec["components"])
+        return sum(c["w"] * central(c["of"]) for c in spec["components"]) / w
+    raise ValueError(f"unknown dist {d!r}")
 
 
 def sample(spec, rng: random.Random) -> float:
@@ -122,10 +141,13 @@ def apply(sites: list[Site], cells: list[Cell], settings: dict, seed: int) -> tu
         g = band_group(settings, c.frequency_mhz)
         name = g["name"]
         op = per_op.setdefault(c.id.mnc, {"rng": random.Random(f"{seed}:antenna:op:{c.id.mnc}")})
+        # per-operator hyperparameters: drawn ("draw") or at their central value ("central", default):
+        # one synthetic truth should be typical; their uncertainty stays in the cells' tilt estimate
+        pick = sample if settings.get("operator_hyperparameters", "central") == "draw" else (lambda spec, _rng: central(spec))
         if "kappa" not in op:
-            op["kappa"] = sample(settings.get("kappa", 1.0), op["rng"])
+            op["kappa"] = pick(settings.get("kappa", 1.0), op["rng"])
         if ("delta", name) not in op:
-            op[("delta", name)] = sample(g["tilt"].get("offset_deg", 0.0), op["rng"])
+            op[("delta", name)] = pick(g["tilt"].get("offset_deg", 0.0), op["rng"])
         key = (c.site_id, name)
         if key not in per_antenna:
             rng = random.Random(f"{seed}:antenna:site:{c.site_id}:{name}")

@@ -63,7 +63,11 @@ Result for the Ypenburg test list (register-based, 2,110 cells, nearest same-ban
 (≈ 4° and 6.1° averages) and practice (4–6°, "well below 10°").
 
 Draw hierarchy: per operator κ, δ; per (site, band group) one antenna type (beamwidths, side
-lobes); per cell ε.
+lobes); per cell ε. For a synthetic truth list κ and δ are set to their central values
+(`operator_hyperparameters: central`, default): a single random draw per operator made one
+synthetic operator's network nearly flat (κ = 2.84 gave a median low-band tilt of 1.5°). Their
+uncertainty stays in each cell's tilt estimate (`estimate_sd`) and so in the Monte Carlo;
+`draw` restores per-operator draws, e.g. to generate several plausible networks.
 
 ## Pattern per band group
 

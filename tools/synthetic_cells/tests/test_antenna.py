@@ -93,3 +93,13 @@ def test_colocated_sites_are_no_neighbours():
     assert antenna.nearest_spacing(sites, cells, st)[("s0", "all")] == pytest.approx(500, abs=2)
     # without the exclusion the co-located antenna is the neighbour (floored at min_spacing_m, default 50 m)
     assert antenna.nearest_spacing(sites, cells, {"groups": st["groups"]})[("s0", "all")] == 50.0
+
+
+def test_operator_hyperparameters_central_by_default():
+    sites, cells = _net()
+    _, st, _ = antenna.load_settings(SETTINGS)
+    _, stats = antenna.apply(sites, cells, st, seed=7)
+    assert stats["kappa"]["01"] == 1.5
+    drawn = dict(st, operator_hyperparameters="draw")
+    assert antenna.apply(sites, cells, drawn, seed=7)[1]["kappa"]["01"] != 1.5
+    assert antenna.central({"dist": "mixture", "components": [{"w": 3, "of": 6}, {"w": 1, "of": 10}]}) == 7.0
