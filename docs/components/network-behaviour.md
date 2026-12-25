@@ -90,6 +90,75 @@ often lack it, then e is marginalised over the profile's mix):
   distributions. This directly measures the profile effect.
 - Survey data (`PhoneState`, see open questions) if it marks data activity.
 
+### Push connections, keep-alives and record timing
+
+**Push connection vs RRC state.** An open TCP (push) connection does not keep the radio
+connected: the phone keeps its IP address and default bearer (ECM-IDLE), the TCP state lives
+only in phone and server, and the radio returns to idle after the inactivity timer. What
+creates radio connections are the packets:
+
+- **Uplink keep-alive / heartbeat** (needed because carrier-grade NAT and stateful firewalls
+  drop idle flows after a timeout, typically minutes to tens of minutes): service request →
+  RRC connection on the idle-camped cell → idle after the inactivity timer.
+- **Downlink push**: the network pages the phone in its tracking area → service request →
+  connected on the idle-camped cell.
+- **Periodic tracking-area update** (T3412, default 54 min) even without data; normally no
+  CDR, possibly a wiretap location event.
+
+Intervals depend on the push path: OS push services (FCM / APNs) share one connection with an
+adaptive heartbeat; Android Doze (stationary, screen off) postpones network access to
+maintenance windows that grow apart, so a *stationary* phone may connect less often; dedicated
+encrypted devices use their own push channel and heartbeat (possibly over a VPN, possibly
+with Doze disabled). Fast dormancy can shorten connections further. Values are platform- and
+operator-specific: measure, do not assume.
+
+**Call and SMS records: connected by definition, but close to the paging.** A call or SMS
+record is made in RRC_CONNECTED, yet for a mostly idle phone the connection is only
+milliseconds to seconds old at the recorded moment:
+
+- Mobile-terminated: paging → service request on the idle-camped cell → call set-up / SMS.
+  Mobile-originated: idle → connection on the camped cell → set-up.
+- The cell at that moment is therefore the **idle-camped cell** (reselection rules), unless a
+  handover or network steering happened in between. That needs (a) a neighbour that satisfies
+  the handover condition (A3: better by offset + hysteresis; inter-frequency A4/A5 steering
+  when the idle layer differs from the connected-mode preferred layer) and (b) enough time:
+  measurement configuration after set-up plus time-to-trigger (tens to hundreds of ms) plus
+  the handover itself, so order of a second.
+- Which moment is recorded matters: a start record (set-up / INVITE) is nearly always the
+  idle-camped cell; an answer or end record (seconds to minutes later) has had time for
+  handover and steering (and movement).
+- SMS (over NAS or over IMS) uses very short connections: almost always the idle-camped cell.
+- If the phone was already connected (ongoing data, e.g. the data-heavy profile), the cell is
+  the connected-regime cell from the start.
+
+Model: the regimes become ends of one transition kernel in the time τ between connection
+set-up and the recorded moment:
+
+    P(c_rec | x) = Σ_{c_camp} P(c_camp | x, idle) · [ (1 − h(τ, c_camp, x)) · δ(c_rec = c_camp)
+                                                      + h(τ, c_camp, x) · P(c_rec | c_camp, x, handover / steering) ]
+
+with h the probability that a handover or steering step has happened by τ. h ≈ 0 where the
+camped cell also satisfies the connected-mode policy; near cell borders and where idle
+priorities and connected steering disagree (e.g. camped on 800 MHz, steered to 1800 MHz) h
+rises within about a second. τ per record type (start / answer / end, MO / MT, SMS) and
+whether the phone was already connected come from the usage profile and the record type.
+
+**Data records: time-based registrations with historical location.** Data CDRs are often
+partial records triggered by time or volume, carrying the user location (cell) last reported
+to the core network. While the phone is idle that is the cell of its **last connection**, so:
+
+- Age A of the recorded cell = time since the last radio connection, bounded by the
+  keep-alive / push interval K (longer under Doze); with periodic keep-alives and a record time
+  independent of them, A ≈ uniform on [0, K].
+- For a chat-only device those last connections are short keep-alives, so the recorded cell
+  is in effect the **idle-camped cell at time t − A** (no handover during a ~10 s connection
+  except at borders).
+- Static hypothesis: A does not matter (same place). Moving phone: the record refers to the
+  position at t − A; the hypothesis time window for a data record at time t is [t − K, t].
+- Field tests (a known device on a known network, comparing data-record cells with logged
+  connection times) bound K and A per device type and operator. Results are calibration data
+  and stay internal.
+
 **UI.** A usage-profile switch (idle-dominated / connected-dominated / mixture) next to the
 planned indoor toggle (`web-ui.md` 5b), once this component exists; with RSRP alone the
 difference cannot be shown.
@@ -176,5 +245,6 @@ In the validation lane, per operator × band × environment, on held-out areas:
 - Which motion model to use in `sequence_likelihood` (free movement with speed prior vs road / rail network) and how that choice is reported.
 - Wiretap location updates in practice: which events produce one (every reselection, only tracking-area updates, handovers in connected mode?) → defines the emission model. Validate with survey tracks converted to wiretap-like sequences.
 - Network inactivity timer and connected-mode steering policy per operator (needed for the regime weights); which record types (voice, SMS, data partial records) carry the current vs the last-known cell.
+- Keep-alive / push intervals per platform and device type (FCM / APNs / own channel, Doze on or off) and operator NAT timeouts; the recorded moment (start / answer / end) per record type and operator.
 - Typical traffic models (λ, D) for usage profiles; whether seized-device data can supply them per case.
 - 5G: no NR records in the sample of the reference dataset; NSA anchor behaviour must be calibrated from LTE records plus operator network-mode history.
