@@ -51,6 +51,7 @@ def main() -> None:
     ap.add_argument("--bbox", help="lon_min,lat_min,lon_max,lat_max")
     ap.add_argument("--evidence"), ap.add_argument("--hypotheses")
     ap.add_argument("--sampling", help='JSON, e.g. {"outer_draws": 20, "inner_draws": 10}')
+    ap.add_argument("--name", help="human-readable label (shown in the GUI; not part of the job id)")
     ap.add_argument("--version", default=VERSION)
     ap.add_argument("--no-wait", action="store_true")
     a = ap.parse_args()
@@ -81,7 +82,8 @@ def main() -> None:
         jtype = "network-behaviour.likelihood.v1"
 
     st = call(f"{a.orchestrator}/queue/jobs", {"implementation": IMPLEMENTATION, "version": a.version,
-                                               "request": {"type": jtype, "inputs": inputs, "priority": "interactive"}})
+                                               "request": {"type": jtype, "inputs": inputs, "priority": "interactive",
+                                                           **({"label": a.name} if a.name else {})}})
     jid = st["job_id"]
     print(jid, st["status"], flush=True)
     if a.no_wait:

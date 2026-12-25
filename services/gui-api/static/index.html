@@ -54,7 +54,7 @@
         <option value="pnone">P(no service)</option>
       </optgroup>
     </select></label>
-  <label>Map job <input id="pjob" size="28" placeholder="sha256:… (network-behaviour map)"></label>
+  <label>Map job <select id="pjob" style="max-width: 230px"></select> <button id="pjobreload" title="reload list">↻</button></label>
   <div id="pjobinfo" class="muted"></div>
   <label id="dbrow">X = <input type="number" id="db" value="6" min="1" max="20" step="1"> dB</label>
   <label>Opacity <input type="range" id="opacity" min="0" max="1" step="0.05" value="0.7"></label>
@@ -280,7 +280,7 @@ $('area').onchange = () => {
   S.area = $('area').value; S.cell = null; S.ov = null; S.edits = {};
   $('point').textContent = 'Click the map: all cells of the operator at that spot, strongest first.';
   $('cell').textContent = 'Select a cell in the list, on the map or in the point table.';
-  loadArea(true);
+  loadArea(true).then(loadPjobList);
 };
 $('mnc').addEventListener('change', () => { $('point').textContent = 'Click the map again for this operator.'; });
 $('mnc').onchange = () => { S.mnc = $('mnc').value; refreshOverlay(); refreshSectors(); renderCellList(); };
@@ -297,7 +297,18 @@ async function loadPjob() {
   refreshOverlay();
   if (S.cell) selectCell(S.cell);
 }
-$('pjob').onchange = () => { S.pjob = $('pjob').value.trim() || null; loadPjob(); };
+$('pjob').onchange = () => { S.pjob = $('pjob').value || null; loadPjob(); };
+$('pjobreload').onclick = () => loadPjobList();
+async function loadPjobList() {
+  let jobs = [];
+  try { jobs = await api(`/api/behaviour?area=${encodeURIComponent(S.area)}`); } catch { jobs = []; }
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  $('pjob').innerHTML = '<option value="">— none —</option>' + jobs.map(j =>
+    `<option value="${esc(j.job_id)}" title="${esc(j.job_id)}">${esc(j.label)}</option>`).join('');
+  if (S.pjob && !jobs.some(j => j.job_id === S.pjob))  // keep a job from the URL even if it uses another area
+    $('pjob').insertAdjacentHTML('beforeend', `<option value="${esc(S.pjob)}">${esc(S.pjob.slice(0, 15))}…</option>`);
+  $('pjob').value = S.pjob || '';
+}
 $('db').onchange = () => { S.db = +$('db').value; refreshOverlay(); };
 $('opacity').oninput = e => map.getLayer('sim') && map.setPaintProperty('sim', 'raster-opacity', +e.target.value);
 $('sectors').onchange = e => map.getLayer('sectors') && map.setLayoutProperty('sectors', 'visibility', e.target.checked ? 'visible' : 'none');
@@ -308,8 +319,9 @@ map.on('load', async () => {
   $('area').innerHTML = areas.map(a => `<option value="${a.area_id}">${a.name}</option>`).join('');
   if (!areas.length) { $('areainfo').textContent = 'No areas yet.'; return; }
   if (!areas.some(a => a.area_id === S.area)) S.area = areas[0].area_id;
-  $('area').value = S.area; $('layer').value = S.layer; $('db').value = S.db; $('pjob').value = S.pjob || '';
+  $('area').value = S.area; $('layer').value = S.layer; $('db').value = S.db;
   await loadArea(true);
+  await loadPjobList();
   if (S.pjob) await loadPjob();
 });
 </script>

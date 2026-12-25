@@ -189,7 +189,15 @@ def test_behaviour_map_layers(tmp_path):
     js.write_text(json.dumps({"top_k": k, "cells": cells, "calibration": "literature-priors", "draws": [{}, {}]}))
     jobs = {"sha256:map": {"status": "done", "result": {"artefacts": [{"uri": tif.as_uri()}, {"uri": js.as_uri()}]}}}
     orch.job = lambda j: jobs[j] if j in jobs else (_ for _ in ()).throw(KeyError(j))
+    orch.jobs = lambda type_, status="done", limit=200: [
+        {"job_id": "sha256:map", "label": "ypenburg chat-only", "updated_at": "2026-12-25T00:00:00",
+         "request": {"inputs": {"areas": [{"area_id": "sha256:area", "model": "fs"}], "mcc": "001", "mnc": "01",
+                                "usage": {"name": "chat-only"}}}},
+        {"job_id": "sha256:other", "label": None, "request": {"inputs": {"areas": [{"area_id": "sha256:x"}]}}}]
     c = TestClient(create_app(orch, overrides_dir=str(tmp_path / "ov")))
+    listed = c.get("/api/behaviour", params={"area": "sha256:area"}).json()
+    assert [(j["job_id"], j["label"], j["usage"]) for j in listed] == [("sha256:map", "ypenburg chat-only", "chat-only")]
+    assert len(c.get("/api/behaviour").json()) == 2 and not c.get("/api/behaviour").json()[1]["named"]
     info = c.get("/api/behaviour/sha256:map").json()
     assert info["n_draws"] == 2 and info["calibration"] == "literature-priors" and "draws" not in info
     lon, lat = ll(84_000, 450_500)

@@ -12,7 +12,7 @@ import os
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel
 
 from ns_contracts import (
@@ -100,6 +100,11 @@ def create_app(queue: Queue | None = None, sweep_seconds: float | None = None, g
     @app.post("/queue/jobs", response_model=JobState, status_code=202)
     def submit(s: Submission) -> JobState:
         return q().submit(s.implementation, s.version, s.request)
+
+    @app.get("/queue/jobs")
+    def list_jobs(type: str | None = None, status: str | None = None, limit: int = Query(100, ge=1, le=1000),
+                  with_request: bool = False) -> list[dict]:
+        return q().jobs(type, status, limit, with_request)
 
     @app.get("/queue/jobs/{job_id}", response_model=JobState)
     def get(job_id: str) -> JobState:

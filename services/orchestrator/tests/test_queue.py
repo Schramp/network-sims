@@ -116,3 +116,14 @@ def test_cancel(queue):
     jid = queue.submit("impl", "1", req(1)).job_id
     assert queue.cancel(jid).status == "cancelled"
     assert claim(queue) == []
+
+
+def test_label_not_in_job_id_and_listing(queue):
+    a = queue.submit("impl", "1", req(7).model_copy(update={"label": "first name"}))
+    b = queue.submit("impl", "1", req(7).model_copy(update={"label": "second name"}))
+    assert a.job_id == b.job_id
+    queue.submit("impl", "1", req(7))  # no label: keeps the last one
+    queue.submit("impl", "1", req(8, type_="other.v1"))
+    rows = queue.jobs(type_="test.v1", with_request=True)
+    assert [r["label"] for r in rows] == ["second name"] and rows[0]["request"]["inputs"] == {"n": 7}
+    assert len(queue.jobs()) == 2 and queue.jobs(status="done") == []

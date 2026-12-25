@@ -52,3 +52,9 @@ CREATE TABLE IF NOT EXISTS area_job (
 );
 
 INSERT INTO schema_version (version) VALUES (2) ON CONFLICT DO NOTHING;
+
+-- v3: human-readable job label (not part of the job id; the latest non-empty label wins).
+ALTER TABLE job ADD COLUMN IF NOT EXISTS label text;
+CREATE INDEX IF NOT EXISTS job_type_status ON job (type, status, updated_at DESC);
+
+INSERT INTO schema_version (version) VALUES (3) ON CONFLICT DO NOTHING;

@@ -24,12 +24,14 @@ class JobRequest(Contract):
     inputs: dict[str, Any]
     options: dict[str, Any] = Field(default_factory=dict)
     priority: Priority = Priority.batch
+    label: str | None = Field(default=None, max_length=200,
+                              description="human-readable name; like priority not part of the job id")
 
 
 def job_id(request: JobRequest, implementation: str, version: str) -> str:
     """Content id of a job: same inputs + same implementation version → same id.
 
-    Priority is excluded: it changes scheduling, not the result.
+    Priority and label are excluded: they change scheduling and naming, not the result.
     """
     return content_id(
         {

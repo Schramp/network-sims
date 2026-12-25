@@ -136,7 +136,7 @@
       "type": "string"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.4.0/ComponentInfo.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.5.0/ComponentInfo.json",
   "description": "GET /info of every component.",
   "properties": {
     "capabilities": {

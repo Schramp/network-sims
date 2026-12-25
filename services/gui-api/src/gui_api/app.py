@@ -55,6 +55,10 @@ class HttpOrchestrator:
     def manifest(self, area_id: str) -> list[dict]:
         return self.c.get(f"/areas/{area_id}/manifest").raise_for_status().json()
 
+    def jobs(self, type_: str, status: str = "done", limit: int = 200) -> list[dict]:
+        return self.c.get("/queue/jobs", params={"type": type_, "status": status, "limit": limit,
+                                                 "with_request": True}).raise_for_status().json()
+
     def job(self, job_id: str) -> dict:
         r = self.c.get(f"/queue/jobs/{job_id}")
         if r.status_code == 404:
@@ -84,6 +88,25 @@ def create_app(orch=None, overrides_dir: str | None = None, cache: PathLossCache
             return behaviour.get(job_id)
         except (KeyError, LookupError, StopIteration) as e:
             raise HTTPException(404, f"no network-behaviour map for job {job_id}: {e}")
+
+    @app.get("/api/behaviour")
+    def behaviour_maps(area: str | None = None) -> list[dict]:
+        """Finished network-behaviour map jobs (newest first), optionally only those using an area."""
+        out = []
+        for j in orch.jobs("network-behaviour.map.v1"):
+            inp = (j.get("request") or {}).get("inputs", {})
+            areas_ = [a.get("area_id") for a in inp.get("areas", [])]
+            if area and area not in areas_:
+                continue
+            models = [a.get("model") for a in inp.get("areas", [])]
+            usage = (inp.get("usage") or {}).get("name")
+            auto = f"{inp.get('mcc')}-{inp.get('mnc')} · {usage} · {inp.get('record_type') or 'any record'}" \
+                   f" · {inp.get('pixel_size_m', 50)} m · {j['job_id'][7:15]}"
+            out.append({"job_id": j["job_id"], "label": j.get("label") or auto, "named": bool(j.get("label")),
+                        "mcc": inp.get("mcc"), "mnc": inp.get("mnc"), "usage": usage,
+                        "record_type": inp.get("record_type"), "models": models,
+                        "pixel_size_m": inp.get("pixel_size_m"), "updated_at": j.get("updated_at")})
+        return out
 
     @app.get("/api/behaviour/{job_id}")
     def behaviour_info(job_id: str) -> dict:

@@ -81,11 +81,11 @@ class Queue:
         jid = job_id(request, implementation, version)
         with self.pool.connection() as c:
             c.execute(
-                """INSERT INTO job (job_id, type, implementation, version, request, view_ids, priority, status)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, 'queued')
-                   ON CONFLICT (job_id) DO NOTHING""",
+                """INSERT INTO job (job_id, type, implementation, version, request, view_ids, priority, status, label)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, 'queued', %s)
+                   ON CONFLICT (job_id) DO UPDATE SET label = COALESCE(EXCLUDED.label, job.label)""",
                 (jid, request.type, implementation, version, Jsonb(request.model_dump(mode="json")),
-                 view_ids_in(request.inputs), PRIORITY[request.priority]),
+                 view_ids_in(request.inputs), PRIORITY[request.priority], request.label),
             )
             # Resubmitting a failed or cancelled job queues it again; a higher priority is kept.
             row = c.execute(
@@ -98,6 +98,24 @@ class Queue:
                 (PRIORITY[request.priority], jid),
             ).fetchone()
         return _state(row)
+
+    def jobs(self, type_: str | None = None, status: str | None = None, limit: int = 100,
+             with_request: bool = False) -> list[dict]:
+        """Recent jobs, newest first (for pickers in the UI)."""
+        cols = "job_id, type, implementation, version, label, status, progress, created_at, updated_at"
+        if with_request:
+            cols += ", request"
+        where, args = [], []
+        if type_:
+            where.append("type = %s"); args.append(type_)
+        if status:
+            where.append("status = %s"); args.append(status)
+        sql = f"SELECT {cols} FROM job {'WHERE ' + ' AND '.join(where) if where else ''} " \
+              "ORDER BY updated_at DESC LIMIT %s"
+        with self.pool.connection() as c:
+            rows = c.execute(sql, (*args, limit)).fetchall()
+        return [{**r, "created_at": r["created_at"].isoformat(), "updated_at": r["updated_at"].isoformat()}
+                for r in rows]
 
     def get(self, jid: str) -> JobState | None:
         with self.pool.connection() as c:

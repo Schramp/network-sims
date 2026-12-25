@@ -50,7 +50,7 @@
       "type": "string"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.4.0/TerrainDataset.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.5.0/TerrainDataset.json",
   "description": "One geodata product held by the geodata service (GET /datasets).\n\nExamples: a national LiDAR DTM at 5 m in its national grid, a global 30 m DEM\nin EPSG:4326, a national 3D building set. The id names product + release +\nresolution and never changes meaning; a new release is a new id.",
   "properties": {
     "coverage": {

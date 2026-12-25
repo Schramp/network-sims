@@ -64,3 +64,10 @@ def test_cell_identity_rules(cell):
         CellId(mcc="204", mnc="99", technology="nr", eci=1)
     with pytest.raises(ValidationError):
         Estimate(value=1, dist="normal", source="prior")
+
+
+def test_label_and_priority_do_not_change_job_id():
+    from ns_contracts import JobRequest, job_id
+
+    r = JobRequest(type="t.v1", inputs={"a": 1})
+    assert job_id(r, "i", "1") == job_id(r.model_copy(update={"label": "x", "priority": "interactive"}), "i", "1")
