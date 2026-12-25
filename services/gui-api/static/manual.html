@@ -156,9 +156,14 @@ The tile cache is not kept (rebuilt on demand).</p>
 printf 'POSTGRES_PASSWORD=%s\nORCH_WORKER_TOKEN=%s\nTAG=latest\n' &quot;$(openssl rand -hex 16)&quot; &quot;$(openssl rand -hex 16)&quot; &gt; .env
 docker compose pull &amp;&amp; docker compose up -d
 </code></pre>
-<p>Restoring earlier work (areas and their path loss) from a backup: <code>pg_restore</code> the database
-dump into the <code>postgres</code> service, and untar the results archive into the <code>results</code> volume at
-<code>/data/results</code> (the stored artefact URIs are <code>file:///data/results/...</code>, so paths must match).
+<p>Optional: PostGIS. Add <code>POSTGRES_IMAGE=postgis/postgis:16-3.5</code> to <code>deploy/.env</code> (Debian tag, not
+<code>-alpine</code>) and <code>docker compose up -d postgres</code>; the data volume stays as it is. The two images
+may sit on different Debian releases (glibc), so rebuild the text indexes once after switching:
+<code>docker compose exec postgres psql -U networksims -c 'REINDEX DATABASE networksims'</code> (the
+database is small). See <code>docs/architecture.md</code>, Storage.</p>
+<p>Restoring earlier work (areas, path loss, maps): <code>infra/scripts/worker.sh restore</code> on the control
+host once the stack runs (section 2.1, Persistence). The stored artefact URIs are
+<code>file:///data/results/...</code>, so the volumes keep their names and mount paths.
 Updating after a CI build: <code>docker compose pull &lt;service&gt; &amp;&amp; docker compose up -d &lt;service&gt;</code>.</p>
 <h3 id="22-opening-the-gui">2.2 Opening the GUI</h3>
 <p>From a laptop, through the control host (which forwards to the worker's localhost):</p>

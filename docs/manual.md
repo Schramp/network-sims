@@ -73,9 +73,15 @@ printf 'POSTGRES_PASSWORD=%s\nORCH_WORKER_TOKEN=%s\nTAG=latest\n' "$(openssl ran
 docker compose pull && docker compose up -d
 ```
 
-Restoring earlier work (areas and their path loss) from a backup: `pg_restore` the database
-dump into the `postgres` service, and untar the results archive into the `results` volume at
-`/data/results` (the stored artefact URIs are `file:///data/results/...`, so paths must match).
+Optional: PostGIS. Add `POSTGRES_IMAGE=postgis/postgis:16-3.5` to `deploy/.env` (Debian tag, not
+`-alpine`) and `docker compose up -d postgres`; the data volume stays as it is. The two images
+may sit on different Debian releases (glibc), so rebuild the text indexes once after switching:
+`docker compose exec postgres psql -U networksims -c 'REINDEX DATABASE networksims'` (the
+database is small). See `docs/architecture.md`, Storage.
+
+Restoring earlier work (areas, path loss, maps): `infra/scripts/worker.sh restore` on the control
+host once the stack runs (section 2.1, Persistence). The stored artefact URIs are
+`file:///data/results/...`, so the volumes keep their names and mount paths.
 Updating after a CI build: `docker compose pull <service> && docker compose up -d <service>`.
 
 ### 2.2 Opening the GUI

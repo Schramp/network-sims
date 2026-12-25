@@ -48,6 +48,7 @@ One Bayesian model ties both together. The simulated RSRP field per cell is a Ga
 | 2026-12-24 | Contracts are **world wide**: points WGS84 (EPSG:4326); grids in an explicit projected analysis CRS per case, taken from the terrain dataset (its own CRS if projected, else UTM); no country-specific constants or names in code, datasets are configuration; heights above ground, terrain views declare vertical datum. |
 | 2026-12-24 | Work queue in **PostgreSQL** (`FOR UPDATE SKIP LOCKED`, leases), no separate broker. |
 | 2026-12-24 | Deployment: **docker-compose** for now. Keep components stateless and configured via environment so a later move to Kubernetes stays possible. |
+| 2026-12-25 | **Storage split**: dense rasters (path loss per radio source, P(serving) maps) stay files (Float32 COG / GeoTIFF, content-addressed); PostgreSQL is the index (queue, jobs, areas, result URIs). PostGIS for vector and point data (cells, register, hypotheses, evidence, survey measurements), optional via the Postgres image. Not a row per (pixel, source). See "Storage" below. |
 
 ## Principles
 
@@ -174,6 +175,43 @@ flowchart LR
 - **Sharper LRs near measurements**: posterior σ shrinks near measurements, so LRs there become stronger. Validation must cover the "with case measurements" setting separately (simulate a later survey on held-out areas) so this strength is earned, not assumed.
 
 Known gap to handle explicitly: survey apps log the cell the handset camps on or uses, while CDRs record network events. The difference (idle vs connected mode, event types) is modelled in the network-behaviour component and must be a documented assumption until validated.
+
+## Storage
+
+What the computations read decides the layout:
+
+| Data | Access pattern | Storage |
+|---|---|---|
+| Path loss per radio source | write once per source; maps and LR read, per pixel, *all* sources in range, then do array math | file per source (Float32 COG, tiled), content-addressed; volume `results` |
+| P(serving) maps | per pixel top-K cells and P; tiles for the GUI | GeoTIFF bands + JSON; volume `nbout` |
+| Queue, jobs, areas, labels, result URIs | transactional, small | PostgreSQL (`pgdata`) |
+| Cells / sites, register, hypotheses, evidence | spatial queries, joins | PostgreSQL + PostGIS (when moved into the database) |
+| Survey measurements (millions of points), cell matching, path loss at measurement points | selection by distance / quality, joins with cells | PostGIS tables; Parquet for bulk export |
+
+A row per (pixel, source) in PostGIS was considered and rejected for the dense rasters: for a
+5 km test area at 25 m (~1,300 sources × ~125k pixels in range) that is ~160M rows, roughly
+10× the compressed raster size, and every map or LR run would pull them through SQL into
+arrays. Reading tiles straight into numpy is faster, and the present runtime is dominated by the
+Monte Carlo compute, not by I/O.
+
+If I/O becomes the bottleneck (large areas, many LR queries), add a derived, pixel-major cache
+per area instead: a chunked cube (Zarr: source × y × x, chunks of all sources × 64 × 64 pixels)
+or a **candidate table** (per pixel the ~20 relevant cells after pruning with their mean RSRP,
+~12M rows for the test area; Parquet or Zarr). The files remain the source of truth; the cache
+is rebuildable.
+
+The database is the index to the files: without it the files remain but are no longer
+attributed to areas, cells or maps. Worker state is therefore backed up as database dump plus
+volumes (`worker.sh backup`, see the manual).
+
+**PostGIS option.** The compose file takes the Postgres image from `POSTGRES_IMAGE` (default
+`postgres:16`). Set `POSTGRES_IMAGE=postgis/postgis:16-3.5` in `deploy/.env` to get PostGIS: the
+same PostgreSQL major version on the same data volume, with the extension available
+(`CREATE EXTENSION postgis` when a component first needs it). Switching back is possible as long
+as no PostGIS types are in use. Use the Debian-based tag, not `-alpine`: the official
+`postgres:16` image is Debian (glibc); a musl-based image on the same data volume changes text
+collation and can corrupt existing indexes. Even between Debian tags the glibc release can
+differ, so run `REINDEX DATABASE` once after a switch.
 
 ## Shared contracts
 
