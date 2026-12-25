@@ -246,8 +246,7 @@ async function loadCells() {
 async function loadArea(fit) {
   AREA = await api(`/api/areas/${encodeURIComponent(S.area)}`);
   const j = AREA.jobs || {};
-  $('areainfo').textContent = `${AREA.plan.cells} cells · ${AREA.plan.jobs} sources · ${AREA.plan.implementation}` +
-    ` ${(AREA.params.options || {}).model || ''} · ${AREA.params.pixel_size_m} m · jobs ${Object.entries(j).map(([k, v]) => `${k} ${v}`).join(', ')}`;
+  $('areainfo').textContent = areaSummary();
   $('mnc').innerHTML = AREA.operators.map(m => `<option>${m}</option>`).join('');
   if (!AREA.operators.includes(S.mnc)) S.mnc = AREA.operators[0];
   $('mnc').value = S.mnc;
@@ -335,6 +334,30 @@ async function loadPjobList() {
 $('db').onchange = () => { S.db = +$('db').value; refreshOverlay(); };
 $('opacity').oninput = e => map.getLayer('sim') && map.setPaintProperty('sim', 'raster-opacity', +e.target.value);
 $('sectors').onchange = e => map.getLayer('sectors') && map.setLayoutProperty('sectors', 'visibility', e.target.checked ? 'visible' : 'none');
+
+// Pasting a URL that differs only after '#' does not reload the page: apply it.
+window.addEventListener('hashchange', async () => {
+  const before = { ...S };
+  readHash();
+  if (S.area !== before.area) {
+    $('area').value = S.area; S.edits = {}; await loadArea(true); await loadPjobList();
+  } else { $('mnc').value = S.mnc; $('layer').value = S.layer; refreshOverlay(); refreshSectors(); renderCellList(); }
+  if (S.pjob !== before.pjob) { $('pjob').value = S.pjob || ''; await loadPjob(); }
+});
+
+// A running area: refresh its job counts (and the map, which revalidates changed tiles) every 30 s.
+function areaSummary() {
+  return `${AREA.plan.cells} cells · ${AREA.plan.jobs} sources · ${AREA.plan.implementation}` +
+    ` ${(AREA.params.options || {}).model || ''} · ${AREA.params.pixel_size_m} m · jobs ${Object.entries(j).map(([k, v]) => `${k} ${v}`).join(', ')}`;
+}
+setInterval(async () => {
+  if (!AREA || AREA.complete || document.hidden) return;
+  try {
+    AREA = await api(`/api/areas/${encodeURIComponent(S.area)}`);
+    $('areainfo').textContent = areaSummary();
+    refreshOverlay();
+  } catch { /* keep the last state */ }
+}, 30000);
 
 map.on('load', async () => {
   readHash();
