@@ -54,6 +54,52 @@ Every simulator container implements the common component endpoints (`/info`, `/
 
 **Link budget (shared, not per simulator)**: where an adapter returns `path_loss_db`, one common step applies antenna pattern, tilt, transmit power per reference signal and receiver gain to get RSRP. This keeps differences between simulators limited to propagation and makes their outputs comparable.
 
+## Antenna pattern with multipath simulators (ray tracing)
+
+Now (P.1812, Longley-Rice): one isotropic path loss per pixel; the link budget reads the pattern
+in the geometric direction antenna → pixel: `RSRP = P + G(φ_geo, θ_geo) − PL_iso`. That separates
+propagation (once per radio source) from antenna parameters (cheap, so tilt and beamwidths can be
+Monte Carlo draws; see [antenna-priors.md](antenna-priors.md)).
+
+A ray tracer gives several paths per pixel (direct, reflected, diffracted, scattered), each with
+its own departure direction (φ_p, θ_p) and power a_p. The pattern then applies per path:
+
+```
+RSRP = P + 10·log10( Σ_p a_p · G(φ_p, θ_p) )        incoherent sum (RSRP averages fast fading)
+```
+
+G no longer factors out of the sum: energy leaving the antenna near the horizon and diffracting
+over roofs gets a different gain than the geometric direction. Three ways to compute it:
+
+1. **Pattern inside the ray tracer** (later research). One run per cell and per antenna setting
+   (tilt, beamwidths); exact for the simulator, but Monte Carlo over antenna parameters needs a
+   run per draw.
+   - **1b. Interpolated method 1** (intermediate speed-up). Run method 1 on a coarse grid of
+     antenna settings (e.g. tilt in 3–4° steps, two or three vertical beamwidths) and interpolate
+     RSRP (in dB) per pixel between them for each draw. Cost: a few runs per cell instead of one
+     per draw; interpolation error to check against method 1.
+2. **Isotropic ray tracing with stored departure angles** (chosen). The ray tracer runs once per
+   radio source with an isotropic antenna and stores per pixel the paths' departure angles and
+   powers; the shared link budget applies the pattern per path. Keeps the propagation / antenna
+   separation, so antenna parameters stay cheap Monte Carlo draws. The present geometric method is
+   the special case of one path in the direct direction. Storage options:
+   - top-K paths per pixel (K ≈ 4–8; azimuth, elevation, power; float16), or
+   - angular power spectrum per pixel (power in departure-angle bins, e.g. 2° elevation × 10°
+     azimuth; bins narrower than the beam lose little), or
+   - hybrid: ray tracing near the mast (≲ 1–2 km, where pattern and buildings matter most),
+     geometric method beyond.
+   Size check (Ypenburg at 25 m: 580k pixels × 1,092 sources, K = 6): ~50 GB uncompressed, so
+   range limits, compression or coarser pixels away from the mast are needed.
+
+Contract consequence of method 2: a new propagation quantity next to `path_loss_db`, e.g.
+`departure_paths` (per pixel top-K or angle bins), and a second link-budget path that sums per
+path in linear power. Method 1 / 1b use `rx_power_dbm` per cell and antenna setting.
+
+How much these methods differ (and how much the geometric method misses behind and below the
+beam) is a research question in itself; compare them on the same scene before choosing per
+environment. The residual shadowing σ and its spatial correlation also change with building
+geometry, so each propagation model gets its own statistics profile entry.
+
 ## Combining several simulators (Bayesian ensemble)
 
 Each simulator k gives a predicted RSRP field s_k(x) per cell. Treat each as a noisy observation of the true mean field r(x):
