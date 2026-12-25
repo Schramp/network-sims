@@ -255,6 +255,10 @@ Not considered: srsRAN (AGPL-3.0) and OpenAirInterface: real-time protocol stack
 
 ### Decision (2026-12-25): own rules, simulators as reference
 
+Design of the Monte Carlo implementation (contracts, algorithm, seeds, sensitivity analysis,
+stages v0–v3): `network-behaviour-mc.md`.
+
+
 Existing network simulators (ns-3 LENA, 5G-LENA, Simu5G, Vienna, srsRAN / OpenAirInterface)
 model mainly **connected-mode handover** for moving UEs, event by event. Idle-mode
 reselection (TS 36.304), which decides the cell of most records of a mostly idle phone, is
