@@ -140,7 +140,10 @@ rules: band priorities (a weaker cell on a preferred band can win), hysteresis, 
 ### 4.3 Clicking the map (Point)
 
 - **P(serving)** table (when a map job of this operator is selected): the most likely cells with
-  their probability and RSRP; listed cells + P(other) + P(no service) = 1.
+  their probability, mean RSRP, rank by RSRP (#) and band; listed cells + P(other) +
+  P(no service) = 1. A weaker cell (high #) can be the most likely one: idle phones first pick
+  the highest-priority band whose cell is good enough (TS 36.304), not the strongest cell. The
+  band priorities are a prior until calibrated per operator, so these probabilities depend on it.
 - **RSRP** table: the operator's cells at that point, strongest first, with distance.
 - Click a row to select the cell (the map flies to it).
 

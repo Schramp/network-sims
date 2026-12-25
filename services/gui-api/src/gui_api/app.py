@@ -181,9 +181,9 @@ def create_app(orch=None, overrides_dir: str | None = None, cache: PathLossCache
 
     @app.get("/api/areas/{area_id}/point")
     def point_query(area_id: str, lon: float = Query(ge=-180, le=180), lat: float = Query(ge=-90, le=90),
-                    mnc: str | None = None, ov: str | None = None) -> dict:
+                    mnc: str | None = None, ov: str | None = None, limit: int = Query(15, ge=1, le=2000)) -> dict:
         a = area_or_404(area_id)
-        return point(a, cache, lon, lat, mnc, load_overrides(ov, area_id))
+        return point(a, cache, lon, lat, mnc, load_overrides(ov, area_id), limit=limit)
 
     @app.get("/api/areas/{area_id}/tiles/{layer}/{z}/{x}/{y}.png")
     def tile(area_id: str, layer: str, z: int, x: int, y: int, request: Request, mnc: str | None = None,
