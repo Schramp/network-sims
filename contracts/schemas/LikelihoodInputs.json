@@ -1,0 +1,2179 @@
+{
+  "$defs": {
+    "AreaLocation": {
+      "properties": {
+        "kind": {
+          "const": "area",
+          "default": "area",
+          "title": "Kind",
+          "type": "string"
+        },
+        "polygon": {
+          "description": "outer ring, WGS84; uniform density inside",
+          "items": {
+            "$ref": "#/$defs/Position"
+          },
+          "minItems": 3,
+          "title": "Polygon",
+          "type": "array"
+        }
+      },
+      "required": [
+        "polygon"
+      ],
+      "title": "AreaLocation",
+      "type": "object"
+    },
+    "AreaModel": {
+      "description": "A finished area (path loss per radio source) computed with one propagation model.",
+      "properties": {
+        "area_id": {
+          "title": "Area Id",
+          "type": "string"
+        },
+        "model": {
+          "description": "label of the model in StatisticsProfile.models",
+          "title": "Model",
+          "type": "string"
+        }
+      },
+      "required": [
+        "area_id",
+        "model"
+      ],
+      "title": "AreaModel",
+      "type": "object"
+    },
+    "Categorical": {
+      "description": "Discrete choice; values may be numbers or labels (e.g. a preferred layer name).",
+      "properties": {
+        "dist": {
+          "const": "categorical",
+          "default": "categorical",
+          "title": "Dist",
+          "type": "string"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        },
+        "source": {
+          "$ref": "#/$defs/PriorSource",
+          "default": "expert"
+        },
+        "values": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Values",
+          "type": "array"
+        },
+        "weights": {
+          "items": {
+            "type": "number"
+          },
+          "minItems": 1,
+          "title": "Weights",
+          "type": "array"
+        }
+      },
+      "required": [
+        "values",
+        "weights"
+      ],
+      "title": "Categorical",
+      "type": "object"
+    },
+    "CellId": {
+      "properties": {
+        "eci": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 268435456,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eci"
+        },
+        "mcc": {
+          "pattern": "^\\d{3}$",
+          "title": "Mcc",
+          "type": "string"
+        },
+        "mnc": {
+          "pattern": "^\\d{2,3}$",
+          "title": "Mnc",
+          "type": "string"
+        },
+        "nci": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 68719476736,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nci"
+        },
+        "technology": {
+          "$ref": "#/$defs/Technology"
+        }
+      },
+      "required": [
+        "mcc",
+        "mnc",
+        "technology"
+      ],
+      "title": "CellId",
+      "type": "object"
+    },
+    "ConnectedRules": {
+      "properties": {
+        "a3_offset_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "A3 Offset Db"
+        },
+        "a4_threshold_dbm": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "A4 Threshold Dbm"
+        },
+        "hysteresis_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Hysteresis Db"
+        },
+        "inactivity_timer_s": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Inactivity Timer S"
+        },
+        "preferred_layer": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Preferred Layer"
+        },
+        "time_to_trigger_s": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Time To Trigger S"
+        }
+      },
+      "required": [
+        "a3_offset_db",
+        "hysteresis_db",
+        "time_to_trigger_s",
+        "preferred_layer",
+        "a4_threshold_dbm",
+        "inactivity_timer_s"
+      ],
+      "title": "ConnectedRules",
+      "type": "object"
+    },
+    "Evidence": {
+      "properties": {
+        "records": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRecord"
+          },
+          "minItems": 1,
+          "title": "Records",
+          "type": "array"
+        }
+      },
+      "required": [
+        "records"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "EvidenceRecord": {
+      "properties": {
+        "cell": {
+          "$ref": "#/$defs/CellId"
+        },
+        "record_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "voice_start",
+                "voice_end",
+                "sms",
+                "data"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record Type"
+        },
+        "t": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "T"
+        }
+      },
+      "required": [
+        "cell"
+      ],
+      "title": "EvidenceRecord",
+      "type": "object"
+    },
+    "Fixed": {
+      "properties": {
+        "dist": {
+          "const": "fixed",
+          "default": "fixed",
+          "title": "Dist",
+          "type": "string"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        },
+        "source": {
+          "$ref": "#/$defs/PriorSource",
+          "default": "expert"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "Fixed",
+      "type": "object"
+    },
+    "Hypothesis": {
+      "properties": {
+        "dynamics": {
+          "discriminator": {
+            "mapping": {
+              "moving": "#/$defs/MovingDynamics",
+              "semi_static": "#/$defs/SemiStaticDynamics",
+              "static": "#/$defs/StaticDynamics"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StaticDynamics"
+            },
+            {
+              "$ref": "#/$defs/SemiStaticDynamics"
+            },
+            {
+              "$ref": "#/$defs/MovingDynamics"
+            }
+          ],
+          "title": "Dynamics"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "area": "#/$defs/AreaLocation",
+                  "point": "#/$defs/PointLocation"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/PointLocation"
+                },
+                {
+                  "$ref": "#/$defs/AreaLocation"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "time_from": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time From"
+        },
+        "time_to": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time To"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UsageProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Hypothesis",
+      "type": "object"
+    },
+    "IdleLayer": {
+      "description": "One frequency layer (a band: one or more ARFCN ranges) for idle-mode reselection (TS 36.304).",
+      "properties": {
+        "arfcn_ranges": {
+          "description": "inclusive [first, last] ranges",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "minItems": 1,
+          "title": "Arfcn Ranges",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "priority": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Priority"
+        },
+        "q_offset_freq_db": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "categorical": "#/$defs/Categorical",
+                  "fixed": "#/$defs/Fixed",
+                  "lognormal": "#/$defs/LogNormal",
+                  "normal": "#/$defs/Normal",
+                  "triangular": "#/$defs/Triangular",
+                  "uniform": "#/$defs/Uniform"
+                },
+                "propertyName": "dist"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Fixed"
+                },
+                {
+                  "$ref": "#/$defs/Normal"
+                },
+                {
+                  "$ref": "#/$defs/LogNormal"
+                },
+                {
+                  "$ref": "#/$defs/Uniform"
+                },
+                {
+                  "$ref": "#/$defs/Triangular"
+                },
+                {
+                  "$ref": "#/$defs/Categorical"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q Offset Freq Db"
+        },
+        "q_rxlevmin_dbm": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Q Rxlevmin Dbm"
+        },
+        "thresh_x_high_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Thresh X High Db"
+        },
+        "thresh_x_low_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Thresh X Low Db"
+        }
+      },
+      "required": [
+        "name",
+        "arfcn_ranges",
+        "priority",
+        "q_rxlevmin_dbm",
+        "thresh_x_high_db",
+        "thresh_x_low_db"
+      ],
+      "title": "IdleLayer",
+      "type": "object"
+    },
+    "IdleRules": {
+      "properties": {
+        "layers": {
+          "items": {
+            "$ref": "#/$defs/IdleLayer"
+          },
+          "minItems": 1,
+          "title": "Layers",
+          "type": "array"
+        },
+        "q_hyst_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Q Hyst Db"
+        },
+        "reset_rate_per_h": {
+          "description": "rate of fresh cell selections (connection release with redirection, loss of service): makes the long-dwell chain forget its start",
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Reset Rate Per H"
+        },
+        "s_intrasearch_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "S Intrasearch Db"
+        },
+        "s_nonintrasearch_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "S Nonintrasearch Db"
+        },
+        "t_reselection_s": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "T Reselection S"
+        },
+        "thresh_serving_low_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Thresh Serving Low Db"
+        }
+      },
+      "required": [
+        "layers",
+        "q_hyst_db",
+        "thresh_serving_low_db",
+        "s_intrasearch_db",
+        "s_nonintrasearch_db",
+        "t_reselection_s",
+        "reset_rate_per_h"
+      ],
+      "title": "IdleRules",
+      "type": "object"
+    },
+    "LogNormal": {
+      "properties": {
+        "dist": {
+          "const": "lognormal",
+          "default": "lognormal",
+          "title": "Dist",
+          "type": "string"
+        },
+        "median": {
+          "exclusiveMinimum": 0,
+          "title": "Median",
+          "type": "number"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        },
+        "sigma_log": {
+          "description": "sd of the natural log",
+          "minimum": 0,
+          "title": "Sigma Log",
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/PriorSource",
+          "default": "expert"
+        }
+      },
+      "required": [
+        "median",
+        "sigma_log"
+      ],
+      "title": "LogNormal",
+      "type": "object"
+    },
+    "ModelStats": {
+      "description": "Statistics of one propagation model (implementation + model option).",
+      "properties": {
+        "bias_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Bias Db"
+        },
+        "label": {
+          "description": "e.g. crc-covlib:LONGLEY_RICE; matched against AreaModel.model",
+          "title": "Label",
+          "type": "string"
+        },
+        "weight": {
+          "description": "ensemble weight (renormalised over the models present)",
+          "exclusiveMinimum": 0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "weight",
+        "bias_db"
+      ],
+      "title": "ModelStats",
+      "type": "object"
+    },
+    "MovingDynamics": {
+      "properties": {
+        "kind": {
+          "const": "moving",
+          "default": "moving",
+          "title": "Kind",
+          "type": "string"
+        },
+        "trajectory": {
+          "$ref": "#/$defs/Trajectory"
+        }
+      },
+      "required": [
+        "trajectory"
+      ],
+      "title": "MovingDynamics",
+      "type": "object"
+    },
+    "Normal": {
+      "properties": {
+        "dist": {
+          "const": "normal",
+          "default": "normal",
+          "title": "Dist",
+          "type": "string"
+        },
+        "hi": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hi"
+        },
+        "lo": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lo"
+        },
+        "mean": {
+          "title": "Mean",
+          "type": "number"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        },
+        "sd": {
+          "minimum": 0,
+          "title": "Sd",
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/PriorSource",
+          "default": "expert"
+        }
+      },
+      "required": [
+        "mean",
+        "sd"
+      ],
+      "title": "Normal",
+      "type": "object"
+    },
+    "PointLocation": {
+      "properties": {
+        "kind": {
+          "const": "point",
+          "default": "point",
+          "title": "Kind",
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/Position"
+        },
+        "sigma_m": {
+          "description": "positional uncertainty, 1-sigma (Gaussian)",
+          "exclusiveMinimum": 0,
+          "title": "Sigma M",
+          "type": "number"
+        }
+      },
+      "required": [
+        "position",
+        "sigma_m"
+      ],
+      "title": "PointLocation",
+      "type": "object"
+    },
+    "Position": {
+      "description": "WGS84 (EPSG:4326) longitude/latitude in degrees.",
+      "properties": {
+        "accuracy_m": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "horizontal 1-sigma, if known",
+          "title": "Accuracy M"
+        },
+        "lat": {
+          "maximum": 90.0,
+          "minimum": -90.0,
+          "title": "Lat",
+          "type": "number"
+        },
+        "lon": {
+          "maximum": 180.0,
+          "minimum": -180.0,
+          "title": "Lon",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lon",
+        "lat"
+      ],
+      "title": "Position",
+      "type": "object"
+    },
+    "PriorSource": {
+      "enum": [
+        "literature",
+        "measured",
+        "expert",
+        "case"
+      ],
+      "title": "PriorSource",
+      "type": "string"
+    },
+    "Sampling": {
+      "properties": {
+        "burn_in": {
+          "default": 30,
+          "minimum": 0,
+          "title": "Burn In",
+          "type": "integer"
+        },
+        "chain_steps": {
+          "default": 120,
+          "exclusiveMinimum": 0,
+          "title": "Chain Steps",
+          "type": "integer"
+        },
+        "connected_step_s": {
+          "default": 0.2,
+          "exclusiveMinimum": 0,
+          "title": "Connected Step S",
+          "type": "number"
+        },
+        "connected_steps": {
+          "default": 100,
+          "exclusiveMinimum": 0,
+          "title": "Connected Steps",
+          "type": "integer"
+        },
+        "inner_draws": {
+          "default": 10,
+          "exclusiveMinimum": 0,
+          "title": "Inner Draws",
+          "type": "integer"
+        },
+        "outer_draws": {
+          "default": 20,
+          "exclusiveMinimum": 0,
+          "title": "Outer Draws",
+          "type": "integer"
+        },
+        "prune_db": {
+          "default": 30.0,
+          "exclusiveMinimum": 0,
+          "title": "Prune Db",
+          "type": "number"
+        },
+        "seed": {
+          "default": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "snapshots": {
+          "default": 16,
+          "exclusiveMinimum": 0,
+          "title": "Snapshots",
+          "type": "integer"
+        },
+        "step_s": {
+          "default": 1.28,
+          "exclusiveMinimum": 0,
+          "title": "Step S",
+          "type": "number"
+        }
+      },
+      "title": "Sampling",
+      "type": "object"
+    },
+    "SemiStaticDynamics": {
+      "properties": {
+        "dwell_s": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Dwell S"
+        },
+        "kind": {
+          "const": "semi_static",
+          "default": "semi_static",
+          "title": "Kind",
+          "type": "string"
+        },
+        "radius_m": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Radius M"
+        }
+      },
+      "required": [
+        "dwell_s",
+        "radius_m"
+      ],
+      "title": "SemiStaticDynamics",
+      "type": "object"
+    },
+    "Shadowing": {
+      "properties": {
+        "band_correlation": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Band Correlation"
+        },
+        "decorrelation_m": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Decorrelation M"
+        },
+        "sigma_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Sigma Db"
+        },
+        "site_correlation": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Site Correlation"
+        },
+        "temporal_sigma_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Temporal Sigma Db"
+        }
+      },
+      "required": [
+        "sigma_db",
+        "site_correlation",
+        "band_correlation",
+        "decorrelation_m",
+        "temporal_sigma_db"
+      ],
+      "title": "Shadowing",
+      "type": "object"
+    },
+    "StaticDynamics": {
+      "properties": {
+        "kind": {
+          "const": "static",
+          "default": "static",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "StaticDynamics",
+      "type": "object"
+    },
+    "StatisticsProfile": {
+      "properties": {
+        "calibration": {
+          "default": "literature-priors",
+          "enum": [
+            "literature-priors",
+            "calibrated"
+          ],
+          "title": "Calibration",
+          "type": "string"
+        },
+        "connected": {
+          "$ref": "#/$defs/ConnectedRules"
+        },
+        "device_offset_db": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Device Offset Db"
+        },
+        "epsilon": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Epsilon"
+        },
+        "idle": {
+          "$ref": "#/$defs/IdleRules"
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ModelStats"
+          },
+          "minItems": 1,
+          "title": "Models",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "shadowing": {
+          "$ref": "#/$defs/Shadowing"
+        },
+        "valid_from": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid From"
+        },
+        "valid_to": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid To"
+        }
+      },
+      "required": [
+        "name",
+        "shadowing",
+        "models",
+        "idle",
+        "connected",
+        "device_offset_db",
+        "epsilon"
+      ],
+      "title": "StatisticsProfile",
+      "type": "object"
+    },
+    "Technology": {
+      "enum": [
+        "lte",
+        "nr"
+      ],
+      "title": "Technology",
+      "type": "string"
+    },
+    "Trajectory": {
+      "properties": {
+        "time_offset_s": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "categorical": "#/$defs/Categorical",
+                  "fixed": "#/$defs/Fixed",
+                  "lognormal": "#/$defs/LogNormal",
+                  "normal": "#/$defs/Normal",
+                  "triangular": "#/$defs/Triangular",
+                  "uniform": "#/$defs/Uniform"
+                },
+                "propertyName": "dist"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Fixed"
+                },
+                {
+                  "$ref": "#/$defs/Normal"
+                },
+                {
+                  "$ref": "#/$defs/LogNormal"
+                },
+                {
+                  "$ref": "#/$defs/Uniform"
+                },
+                {
+                  "$ref": "#/$defs/Triangular"
+                },
+                {
+                  "$ref": "#/$defs/Categorical"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time Offset S"
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/TrajectoryVariant"
+          },
+          "minItems": 1,
+          "title": "Variants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "variants"
+      ],
+      "title": "Trajectory",
+      "type": "object"
+    },
+    "TrajectoryPoint": {
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/Position"
+        },
+        "t": {
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        }
+      },
+      "required": [
+        "t",
+        "position"
+      ],
+      "title": "TrajectoryPoint",
+      "type": "object"
+    },
+    "TrajectoryVariant": {
+      "properties": {
+        "lateral_sigma_m": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Lateral Sigma M",
+          "type": "number"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/TrajectoryPoint"
+          },
+          "minItems": 2,
+          "title": "Points",
+          "type": "array"
+        },
+        "weight": {
+          "exclusiveMinimum": 0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "weight",
+        "points"
+      ],
+      "title": "TrajectoryVariant",
+      "type": "object"
+    },
+    "Triangular": {
+      "properties": {
+        "dist": {
+          "const": "triangular",
+          "default": "triangular",
+          "title": "Dist",
+          "type": "string"
+        },
+        "hi": {
+          "title": "Hi",
+          "type": "number"
+        },
+        "lo": {
+          "title": "Lo",
+          "type": "number"
+        },
+        "mode": {
+          "title": "Mode",
+          "type": "number"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        },
+        "source": {
+          "$ref": "#/$defs/PriorSource",
+          "default": "expert"
+        }
+      },
+      "required": [
+        "lo",
+        "mode",
+        "hi"
+      ],
+      "title": "Triangular",
+      "type": "object"
+    },
+    "Uniform": {
+      "properties": {
+        "dist": {
+          "const": "uniform",
+          "default": "uniform",
+          "title": "Dist",
+          "type": "string"
+        },
+        "hi": {
+          "title": "Hi",
+          "type": "number"
+        },
+        "lo": {
+          "title": "Lo",
+          "type": "number"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        },
+        "source": {
+          "$ref": "#/$defs/PriorSource",
+          "default": "expert"
+        }
+      },
+      "required": [
+        "lo",
+        "hi"
+      ],
+      "title": "Uniform",
+      "type": "object"
+    },
+    "UsageProfile": {
+      "description": "Traffic model of a usage profile (network-behaviour.md, \"Usage profile and RRC state\").",
+      "properties": {
+        "burst_duration_s": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Burst Duration S"
+        },
+        "burst_rate_per_h": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Burst Rate Per H"
+        },
+        "keepalive_interval_s": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "categorical": "#/$defs/Categorical",
+                  "fixed": "#/$defs/Fixed",
+                  "lognormal": "#/$defs/LogNormal",
+                  "normal": "#/$defs/Normal",
+                  "triangular": "#/$defs/Triangular",
+                  "uniform": "#/$defs/Uniform"
+                },
+                "propertyName": "dist"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Fixed"
+                },
+                {
+                  "$ref": "#/$defs/Normal"
+                },
+                {
+                  "$ref": "#/$defs/LogNormal"
+                },
+                {
+                  "$ref": "#/$defs/Uniform"
+                },
+                {
+                  "$ref": "#/$defs/Triangular"
+                },
+                {
+                  "$ref": "#/$defs/Categorical"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Keepalive Interval S"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "record_delay_s": {
+          "discriminator": {
+            "mapping": {
+              "categorical": "#/$defs/Categorical",
+              "fixed": "#/$defs/Fixed",
+              "lognormal": "#/$defs/LogNormal",
+              "normal": "#/$defs/Normal",
+              "triangular": "#/$defs/Triangular",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "dist"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/Normal"
+            },
+            {
+              "$ref": "#/$defs/LogNormal"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/Triangular"
+            },
+            {
+              "$ref": "#/$defs/Categorical"
+            }
+          ],
+          "title": "Record Delay S"
+        }
+      },
+      "required": [
+        "name",
+        "burst_rate_per_h",
+        "burst_duration_s",
+        "record_delay_s"
+      ],
+      "title": "UsageProfile",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.4.0/LikelihoodInputs.json",
+  "properties": {
+    "areas": {
+      "items": {
+        "$ref": "#/$defs/AreaModel"
+      },
+      "minItems": 1,
+      "title": "Areas",
+      "type": "array"
+    },
+    "evidence": {
+      "$ref": "#/$defs/Evidence"
+    },
+    "hypotheses": {
+      "items": {
+        "$ref": "#/$defs/Hypothesis"
+      },
+      "minItems": 1,
+      "title": "Hypotheses",
+      "type": "array"
+    },
+    "pixel_size_m": {
+      "default": 25.0,
+      "exclusiveMinimum": 0,
+      "title": "Pixel Size M",
+      "type": "number"
+    },
+    "profile": {
+      "$ref": "#/$defs/StatisticsProfile"
+    },
+    "sampling": {
+      "$ref": "#/$defs/Sampling"
+    },
+    "usage": {
+      "$ref": "#/$defs/UsageProfile"
+    }
+  },
+  "required": [
+    "areas",
+    "profile",
+    "usage",
+    "evidence",
+    "hypotheses"
+  ],
+  "title": "LikelihoodInputs",
+  "type": "object"
+}

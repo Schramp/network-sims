@@ -1,5 +1,5 @@
 {
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.3.0/Heartbeat.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.4.0/Heartbeat.json",
   "properties": {
     "lease_id": {
       "title": "Lease Id",

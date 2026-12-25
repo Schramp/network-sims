@@ -57,6 +57,29 @@ services:
       - results:/data/results
     depends_on: [orchestrator, geodata, prop-crc-covlib]
 
+  # Network behaviour (Monte Carlo): adapter + runner sidecar. Reads path loss from the results volume.
+  nb-mc:
+    image: ghcr.io/schramp/network-sims-nb-mc:${TAG:-latest}
+    environment:
+      ORCH_URL: http://orchestrator:8000
+    volumes:
+      - results:/data/results:ro
+      - nbout:/out
+
+  runner-nb-mc:
+    image: ghcr.io/schramp/network-sims-runner:${TAG:-latest}
+    environment:
+      ORCH_URL: http://orchestrator:8000
+      ORCH_WORKER_TOKEN: ${ORCH_WORKER_TOKEN}
+      ADAPTER_URL: http://nb-mc:8000
+      GEODATA_URL: http://geodata:8000
+      RESULTS_STORE: local:/data/results
+    volumes:
+      - cache:/cache
+      - nbout:/out
+      - results:/data/results
+    depends_on: [orchestrator, nb-mc]
+
   # Development map viewer: static files from the results volume, localhost only (reach it via an
   # SSH tunnel). The public GUI will sit behind Caddy + oauth2-proxy instead.
   viewer:
@@ -84,4 +107,5 @@ volumes:
   geostore:
   cache:
   out:
+  nbout:
   results:

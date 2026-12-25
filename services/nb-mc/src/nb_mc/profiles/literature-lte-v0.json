@@ -1,0 +1,492 @@
+{
+ "name": "literature-lte-v0",
+ "calibration": "literature-priors",
+ "shadowing": {
+  "sigma_db": {
+   "source": "literature",
+   "reference": "3GPP TR 36.814 macro shadowing 8 dB; TR 36.942 uses 10 dB",
+   "dist": "normal",
+   "mean": 8.0,
+   "sd": 1.5,
+   "lo": 4.0,
+   "hi": 12.0
+  },
+  "site_correlation": {
+   "source": "literature",
+   "reference": "3GPP TR 36.814: 0.5 between sites",
+   "dist": "uniform",
+   "lo": 0.3,
+   "hi": 0.7
+  },
+  "band_correlation": {
+   "source": "expert",
+   "reference": "3GPP TR 36.814: 1.0 between sectors of a site; lower across bands",
+   "dist": "uniform",
+   "lo": 0.7,
+   "hi": 1.0
+  },
+  "decorrelation_m": {
+   "source": "literature",
+   "reference": "3GPP TR 36.814: 50 m (urban macro)",
+   "dist": "uniform",
+   "lo": 20.0,
+   "hi": 100.0
+  },
+  "temporal_sigma_db": {
+   "source": "expert",
+   "reference": "fast variation at a fixed position after L3 filtering",
+   "dist": "uniform",
+   "lo": 1.0,
+   "hi": 4.0
+  }
+ },
+ "models": [
+  {
+   "label": "crc-covlib:LONGLEY_RICE",
+   "weight": 1.0,
+   "bias_db": {
+    "source": "expert",
+    "reference": "uncalibrated; to fit per environment class",
+    "dist": "normal",
+    "mean": 0.0,
+    "sd": 4.0
+   }
+  },
+  {
+   "label": "crc-covlib:ITU_R_P_1812",
+   "weight": 1.0,
+   "bias_db": {
+    "source": "expert",
+    "reference": "uncalibrated; to fit per environment class",
+    "dist": "normal",
+    "mean": 0.0,
+    "sd": 4.0
+   }
+  }
+ ],
+ "idle": {
+  "layers": [
+   {
+    "name": "700",
+    "arfcn_ranges": [
+     [
+      9210,
+      9659
+     ]
+    ],
+    "priority": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "categorical",
+     "values": [
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0
+     ],
+     "weights": [
+      2.0,
+      4.0,
+      2.0,
+      1.0,
+      0.5
+     ]
+    },
+    "q_rxlevmin_dbm": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": -128.0,
+     "hi": -120.0
+    },
+    "thresh_x_high_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 6.0,
+     "hi": 16.0
+    },
+    "thresh_x_low_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 4.0,
+     "hi": 12.0
+    }
+   },
+   {
+    "name": "800",
+    "arfcn_ranges": [
+     [
+      6150,
+      6449
+     ]
+    ],
+    "priority": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "categorical",
+     "values": [
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0
+     ],
+     "weights": [
+      2.0,
+      4.0,
+      2.0,
+      1.0,
+      0.5
+     ]
+    },
+    "q_rxlevmin_dbm": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": -128.0,
+     "hi": -120.0
+    },
+    "thresh_x_high_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 6.0,
+     "hi": 16.0
+    },
+    "thresh_x_low_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 4.0,
+     "hi": 12.0
+    }
+   },
+   {
+    "name": "900",
+    "arfcn_ranges": [
+     [
+      3450,
+      3799
+     ]
+    ],
+    "priority": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "categorical",
+     "values": [
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0
+     ],
+     "weights": [
+      2.0,
+      4.0,
+      2.0,
+      1.0,
+      0.5
+     ]
+    },
+    "q_rxlevmin_dbm": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": -128.0,
+     "hi": -120.0
+    },
+    "thresh_x_high_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 6.0,
+     "hi": 16.0
+    },
+    "thresh_x_low_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 4.0,
+     "hi": 12.0
+    }
+   },
+   {
+    "name": "1800",
+    "arfcn_ranges": [
+     [
+      1200,
+      1949
+     ]
+    ],
+    "priority": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "categorical",
+     "values": [
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0
+     ],
+     "weights": [
+      0.5,
+      1.0,
+      2.0,
+      4.0,
+      2.0
+     ]
+    },
+    "q_rxlevmin_dbm": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": -128.0,
+     "hi": -120.0
+    },
+    "thresh_x_high_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 6.0,
+     "hi": 16.0
+    },
+    "thresh_x_low_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 4.0,
+     "hi": 12.0
+    }
+   },
+   {
+    "name": "2100",
+    "arfcn_ranges": [
+     [
+      0,
+      599
+     ]
+    ],
+    "priority": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "categorical",
+     "values": [
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0
+     ],
+     "weights": [
+      1.0,
+      2.0,
+      4.0,
+      2.0,
+      1.0
+     ]
+    },
+    "q_rxlevmin_dbm": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": -128.0,
+     "hi": -120.0
+    },
+    "thresh_x_high_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 6.0,
+     "hi": 16.0
+    },
+    "thresh_x_low_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 4.0,
+     "hi": 12.0
+    }
+   },
+   {
+    "name": "2600",
+    "arfcn_ranges": [
+     [
+      2750,
+      3449
+     ]
+    ],
+    "priority": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "categorical",
+     "values": [
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0
+     ],
+     "weights": [
+      0.5,
+      1.0,
+      2.0,
+      4.0,
+      2.0
+     ]
+    },
+    "q_rxlevmin_dbm": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": -128.0,
+     "hi": -120.0
+    },
+    "thresh_x_high_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 6.0,
+     "hi": 16.0
+    },
+    "thresh_x_low_db": {
+     "source": "expert",
+     "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+     "dist": "uniform",
+     "lo": 4.0,
+     "hi": 12.0
+    }
+   }
+  ],
+  "q_hyst_db": {
+   "source": "expert",
+   "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+   "dist": "uniform",
+   "lo": 2.0,
+   "hi": 6.0
+  },
+  "thresh_serving_low_db": {
+   "source": "expert",
+   "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+   "dist": "uniform",
+   "lo": 2.0,
+   "hi": 10.0
+  },
+  "s_intrasearch_db": {
+   "source": "expert",
+   "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+   "dist": "uniform",
+   "lo": 30.0,
+   "hi": 62.0
+  },
+  "s_nonintrasearch_db": {
+   "source": "expert",
+   "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+   "dist": "uniform",
+   "lo": 4.0,
+   "hi": 20.0
+  },
+  "t_reselection_s": {
+   "source": "expert",
+   "reference": "typical LTE network configuration; per operator from SIB3/SIB5 (modem logs) when calibrated",
+   "dist": "categorical",
+   "values": [
+    1.0,
+    2.0
+   ],
+   "weights": [
+    3.0,
+    1.0
+   ]
+  },
+  "reset_rate_per_h": {
+   "source": "expert",
+   "reference": "connection releases with redirection / loss of service; to calibrate",
+   "dist": "lognormal",
+   "median": 6.0,
+   "sigma_log": 0.8
+  }
+ },
+ "connected": {
+  "a3_offset_db": {
+   "source": "expert",
+   "reference": "typical LTE connected-mode configuration; per operator from RRC reconfiguration logs when calibrated",
+   "dist": "uniform",
+   "lo": 1.0,
+   "hi": 4.0
+  },
+  "hysteresis_db": {
+   "source": "expert",
+   "reference": "typical LTE connected-mode configuration; per operator from RRC reconfiguration logs when calibrated",
+   "dist": "uniform",
+   "lo": 0.5,
+   "hi": 2.0
+  },
+  "time_to_trigger_s": {
+   "source": "expert",
+   "reference": "typical LTE connected-mode configuration; per operator from RRC reconfiguration logs when calibrated",
+   "dist": "categorical",
+   "values": [
+    0.16,
+    0.256,
+    0.32,
+    0.48,
+    0.64
+   ],
+   "weights": [
+    1.0,
+    2.0,
+    3.0,
+    2.0,
+    1.0
+   ]
+  },
+  "preferred_layer": {
+   "source": "expert",
+   "reference": "typical LTE connected-mode configuration; per operator from RRC reconfiguration logs when calibrated",
+   "dist": "categorical",
+   "values": [
+    "none",
+    "1800",
+    "2600"
+   ],
+   "weights": [
+    2.0,
+    1.0,
+    1.0
+   ]
+  },
+  "a4_threshold_dbm": {
+   "source": "expert",
+   "reference": "typical LTE connected-mode configuration; per operator from RRC reconfiguration logs when calibrated",
+   "dist": "uniform",
+   "lo": -115.0,
+   "hi": -100.0
+  },
+  "inactivity_timer_s": {
+   "source": "expert",
+   "reference": "typical LTE connected-mode configuration; per operator from RRC reconfiguration logs when calibrated",
+   "dist": "uniform",
+   "lo": 5.0,
+   "hi": 20.0
+  }
+ },
+ "device_offset_db": {
+  "source": "expert",
+  "reference": "handset antenna / body loss variation",
+  "dist": "normal",
+  "mean": 0.0,
+  "sd": 2.0
+ },
+ "epsilon": {
+  "source": "expert",
+  "reference": "unexplained floor; to calibrate",
+  "dist": "lognormal",
+  "median": 0.003,
+  "sigma_log": 0.7
+ },
+ "notes": "Literature / expert priors. Not calibrated: outputs are not for casework."
+}

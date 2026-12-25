@@ -1,5 +1,5 @@
 {
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.3.0/Position.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.4.0/Position.json",
   "description": "WGS84 (EPSG:4326) longitude/latitude in degrees.",
   "properties": {
     "accuracy_m": {

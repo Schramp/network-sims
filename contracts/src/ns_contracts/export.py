@@ -12,7 +12,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from . import artefacts, cells, geodata, grid, jobs, propagation
+from . import artefacts, behaviour, cells, geodata, grid, jobs, propagation
 from .version import CONTRACT_VERSION
 
 TOP_LEVEL: dict[str, type[BaseModel]] = {
@@ -35,6 +35,12 @@ TOP_LEVEL: dict[str, type[BaseModel]] = {
     "Heartbeat": jobs.Heartbeat,
     "Completion": jobs.Completion,
     "PropagationInputs": propagation.PropagationInputs,
+    "StatisticsProfile": behaviour.StatisticsProfile,
+    "UsageProfile": behaviour.UsageProfile,
+    "Hypothesis": behaviour.Hypothesis,
+    "Evidence": behaviour.Evidence,
+    "BehaviourMapInputs": behaviour.BehaviourMapInputs,
+    "LikelihoodInputs": behaviour.LikelihoodInputs,
 }
 
 

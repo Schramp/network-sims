@@ -1,5 +1,25 @@
 """Shared data contracts for network-sims components. Design: docs/contracts.md."""
 
+from .behaviour import (
+    LIKELIHOOD_JOB_TYPE,
+    MAP_JOB_TYPE,
+    AreaLocation,
+    AreaModel,
+    BehaviourMapInputs,
+    Evidence,
+    EvidenceRecord,
+    Hypothesis,
+    LikelihoodInputs,
+    MovingDynamics,
+    PointLocation,
+    Sampling,
+    SemiStaticDynamics,
+    StaticDynamics,
+    StatisticsProfile,
+    Trajectory,
+    UsageProfile,
+)
+from .priors import Categorical, Fixed, LogNormal, Normal, Prior, PriorSource, Triangular, Uniform, prior_from_estimate
 from .artefacts import ArtefactKind, ArtefactRef, Band, Provenance, Quantity, RasterMeta
 from .cells import Cell, CellId, Estimate, Pattern3GPP, PatternTabulated, Site, Source, Technology
 from .geodata import (

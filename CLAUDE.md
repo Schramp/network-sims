@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Design docs in `docs/`. First code: `contracts/` (Python package `ns_contracts`, pydantic v2, shared by all components; design `docs/contracts.md`). Also `infra/` (OpenTofu + `worker.sh` for DigitalOcean workers) and `bench/` (simulator benchmarks).
+Design docs in `docs/`. First code: `contracts/` (Python package `ns_contracts`, pydantic v2, shared by all components; design `docs/contracts.md`). Services in `services/` (orchestrator, runner, geodata, prop-crc-covlib, gui-api, nb-mc = network-behaviour Monte Carlo), shared libs in `libs/` (store, linkbudget, area). Also `infra/` (OpenTofu + `worker.sh` for DigitalOcean workers) and `bench/` (simulator benchmarks).
 
 Commands (contracts):
 

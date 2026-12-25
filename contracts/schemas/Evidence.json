@@ -1,0 +1,123 @@
+{
+  "$defs": {
+    "CellId": {
+      "properties": {
+        "eci": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 268435456,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eci"
+        },
+        "mcc": {
+          "pattern": "^\\d{3}$",
+          "title": "Mcc",
+          "type": "string"
+        },
+        "mnc": {
+          "pattern": "^\\d{2,3}$",
+          "title": "Mnc",
+          "type": "string"
+        },
+        "nci": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 68719476736,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nci"
+        },
+        "technology": {
+          "$ref": "#/$defs/Technology"
+        }
+      },
+      "required": [
+        "mcc",
+        "mnc",
+        "technology"
+      ],
+      "title": "CellId",
+      "type": "object"
+    },
+    "EvidenceRecord": {
+      "properties": {
+        "cell": {
+          "$ref": "#/$defs/CellId"
+        },
+        "record_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "voice_start",
+                "voice_end",
+                "sms",
+                "data"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record Type"
+        },
+        "t": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "T"
+        }
+      },
+      "required": [
+        "cell"
+      ],
+      "title": "EvidenceRecord",
+      "type": "object"
+    },
+    "Technology": {
+      "enum": [
+        "lte",
+        "nr"
+      ],
+      "title": "Technology",
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.4.0/Evidence.json",
+  "properties": {
+    "records": {
+      "items": {
+        "$ref": "#/$defs/EvidenceRecord"
+      },
+      "minItems": 1,
+      "title": "Records",
+      "type": "array"
+    }
+  },
+  "required": [
+    "records"
+  ],
+  "title": "Evidence",
+  "type": "object"
+}

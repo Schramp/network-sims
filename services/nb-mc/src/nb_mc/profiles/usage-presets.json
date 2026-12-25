@@ -1,0 +1,74 @@
+{
+ "data-heavy": {
+  "name": "data-heavy",
+  "burst_rate_per_h": {
+   "source": "expert",
+   "dist": "uniform",
+   "lo": 30.0,
+   "hi": 120.0
+  },
+  "burst_duration_s": {
+   "source": "expert",
+   "reference": "video streaming sessions",
+   "dist": "uniform",
+   "lo": 30.0,
+   "hi": 300.0
+  },
+  "record_delay_s": {
+   "source": "expert",
+   "dist": "uniform",
+   "lo": 0.0,
+   "hi": 2.0
+  }
+ },
+ "chat-only": {
+  "name": "chat-only",
+  "burst_rate_per_h": {
+   "source": "expert",
+   "reference": "keep-alives + messages",
+   "dist": "uniform",
+   "lo": 15.0,
+   "hi": 40.0
+  },
+  "burst_duration_s": {
+   "source": "expert",
+   "dist": "uniform",
+   "lo": 0.5,
+   "hi": 3.0
+  },
+  "keepalive_interval_s": {
+   "source": "expert",
+   "dist": "uniform",
+   "lo": 120.0,
+   "hi": 600.0
+  },
+  "record_delay_s": {
+   "source": "expert",
+   "dist": "uniform",
+   "lo": 0.0,
+   "hi": 2.0
+  }
+ },
+ "idle-only": {
+  "name": "idle-only",
+  "burst_rate_per_h": {
+   "source": "expert",
+   "reference": "OS background only",
+   "dist": "uniform",
+   "lo": 1.0,
+   "hi": 6.0
+  },
+  "burst_duration_s": {
+   "source": "expert",
+   "dist": "uniform",
+   "lo": 0.5,
+   "hi": 2.0
+  },
+  "record_delay_s": {
+   "source": "expert",
+   "dist": "uniform",
+   "lo": 0.0,
+   "hi": 2.0
+  }
+ }
+}

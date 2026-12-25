@@ -214,7 +214,7 @@
       "type": "object"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.3.0/RasterMeta.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.4.0/RasterMeta.json",
   "description": "Metadata stored next to every raster artefact. Rasters are Float32 COG.",
   "properties": {
     "bands": {

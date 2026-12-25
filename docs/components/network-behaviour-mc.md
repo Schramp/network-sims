@@ -1,6 +1,8 @@
 # Network-behaviour Monte Carlo: design
 
-Status: design (2026-12-25). Implements implementation #3 of `network-behaviour.md` (own
+Status: v0 implemented (2026-12-25): `services/nb-mc`, contracts in `ns_contracts.priors` /
+`ns_contracts.behaviour`, shared area sampling in `libs/area`, literature priors in
+`services/nb-mc/src/nb_mc/profiles/`. See §9 for the simplifications of v0. Implements implementation #3 of `network-behaviour.md` (own
 rule-based Monte Carlo). Every unknown is a prior; the same machinery produces maps,
 likelihoods for the LR engine and the sensitivity analysis.
 
@@ -201,3 +203,24 @@ the hypotheses' pixels only.
   per source (more jobs, exact).
 - Output of the map job: K (8?) and whether to store per-draw maps for the investigative LR map
   interval.
+
+## 9. v0 as implemented: simplifications
+
+- Higher-priority layers are measured with probability step / 60 s per idle step (36.304
+  minimum search rate), all other measurements every step.
+- Connected mode: A3 within the serving layer and A4-type steering to one preferred layer;
+  no A2/A5, no carrier-aggregation PCell logic, no radio-link failure.
+- Fresh cell selections ("reset" events, rate prior) stand for connection releases with
+  redirection and loss of service; they make the long-dwell chain forget its start.
+- Idle-origin records: the idle distribution plus the mean change over snapshots after τ
+  (control variate); τ longer than the long-connection chain uses the connected distribution.
+- Data records under a static hypothesis: last-known cell = idle-origin with τ = burst
+  duration + inactivity timer (the end of the last connection).
+- Several records under one static hypothesis share the inner draw (shadowing); temporal
+  fluctuation and regime are independent per record (records far apart in time). Records
+  seconds apart would be correlated through the chain state: not modelled yet.
+- Shadowing per pixel without spatial correlation (enough for static hypotheses).
+- Height uncertainty is not propagated (heights at their central value).
+- Cells outside every configured layer (e.g. supplemental-downlink bands) cannot be camped on.
+- Inner random streams are seeded per (seed, draw, chunk); the chunk size is fixed per
+  implementation version, so identical inputs give identical outputs.

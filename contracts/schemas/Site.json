@@ -38,7 +38,7 @@
       "type": "object"
     }
   },
-  "$id": "https://github.com/Schramp/network-sims/contracts/0.3.0/Site.json",
+  "$id": "https://github.com/Schramp/network-sims/contracts/0.4.0/Site.json",
   "properties": {
     "ground_height_m": {
       "anyOf": [
