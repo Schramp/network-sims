@@ -110,6 +110,9 @@ python3 deploy/scripts/submit_area.py <prefix>.truth.json --name <name> --pixel 
 | **Layer** | what the map colours (see 4.2) |
 | **X dB** | threshold for the "cells within X dB" layer |
 | **Map job** | finished network-behaviour map for this area (drop-down, ↻ reloads the list) |
+
+The Area and Map job lists reload when you point at or touch them, every minute while the page is
+visible, and with their ↻ buttons; the current selection is kept.
 | **Opacity** | of the coloured layer |
 | **Sector azimuths** | lines from each site in the cell's direction and colour; longer = lower frequency band |
 

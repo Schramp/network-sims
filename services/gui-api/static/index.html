@@ -39,7 +39,7 @@
   <h1>network-sims <a class="info" href="/manual.html" target="manual" title="Manual" style="font-size:12px">ⓘ manual</a></h1>
   <div class="note">Simulated RSRP and strongest cell per operator. P(serving) layers come from a network-behaviour
     map job: literature priors, <b>uncalibrated, not for casework</b>. Not an LR. <a class="info" href="/manual.html#6-reading-the-results" target="manual" title="How to read the results">ⓘ</a></div>
-  <label>Area <select id="area"></select> <a class="info" href="/manual.html#3-area-simulations" target="manual" title="Area simulations">ⓘ</a></label>
+  <label>Area <select id="area"></select> <button id="areareload" title="reload list">↻</button> <a class="info" href="/manual.html#3-area-simulations" target="manual" title="Area simulations">ⓘ</a></label>
   <div id="areainfo" class="muted"></div>
   <label>Operator (MNC) <select id="mnc"></select> <a class="info" href="/manual.html#41-side-panel" target="manual" title="Side panel">ⓘ</a></label>
   <label>Layer
@@ -320,19 +320,50 @@ async function loadPjob() {
 }
 $('pjob').onchange = () => { S.pjob = $('pjob').value || null; loadPjob(); };
 $('pjobreload').onclick = () => loadPjobList();
+// Area list: rebuilt from the server, keeping the current selection.
+async function loadAreaList() {
+  const areas = await api('/api/areas');
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const html = areas.map(a => `<option value="${esc(a.area_id)}">${esc(a.name)}</option>`).join('');
+  if ($('area').dataset.html !== html) {  // rebuild only on change: an open list stays undisturbed
+    $('area').innerHTML = html; $('area').dataset.html = html;
+    if (S.area && areas.some(a => a.area_id === S.area)) $('area').value = S.area;
+  }
+  return areas;
+}
+// Pointing at or touching a list reloads it (at most every 5 s).
+function refreshOnTouch(id, load) {
+  let last = 0;
+  const go = () => { if (Date.now() - last > 5000 && (id !== 'pjob' || S.area)) { last = Date.now(); load().catch(() => {}); } };
+  for (const ev of ['pointerenter', 'touchstart', 'focus']) $(id).addEventListener(ev, go, { passive: true });
+}
+$('areareload').onclick = () => loadAreaList();
+
 async function loadPjobList() {
   let jobs = [];
   try { jobs = await api(`/api/behaviour?area=${encodeURIComponent(S.area)}`); } catch { jobs = []; }
   const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-  $('pjob').innerHTML = '<option value="">— none —</option>' + jobs.map(j =>
+  let html = '<option value="">— none —</option>' + jobs.map(j =>
     `<option value="${esc(j.job_id)}" title="${esc(j.job_id)}">${esc(j.label)}</option>`).join('');
   if (S.pjob && !jobs.some(j => j.job_id === S.pjob))  // keep a job from the URL even if it uses another area
-    $('pjob').insertAdjacentHTML('beforeend', `<option value="${esc(S.pjob)}">${esc(S.pjob.slice(0, 15))}…</option>`);
+    html += `<option value="${esc(S.pjob)}">${esc(S.pjob.slice(0, 15))}…</option>`;
+  if ($('pjob').dataset.html !== html) { $('pjob').innerHTML = html; $('pjob').dataset.html = html; }
   $('pjob').value = S.pjob || '';
 }
+refreshOnTouch('area', loadAreaList);
+refreshOnTouch('pjob', loadPjobList);
 $('db').onchange = () => { S.db = +$('db').value; refreshOverlay(); };
 $('opacity').oninput = e => map.getLayer('sim') && map.setPaintProperty('sim', 'raster-opacity', +e.target.value);
 $('sectors').onchange = e => map.getLayer('sectors') && map.setLayoutProperty('sectors', 'visibility', e.target.checked ? 'visible' : 'none');
+
+// New areas and map jobs appear without a reload (not while a list is open / focused).
+setInterval(async () => {
+  if (document.hidden) return;
+  try {
+    if (document.activeElement !== $('area')) await loadAreaList();
+    if (S.area && document.activeElement !== $('pjob')) await loadPjobList();
+  } catch { /* keep the last lists */ }
+}, 60000);
 
 // Pasting a URL that differs only after '#' does not reload the page: apply it.
 window.addEventListener('hashchange', async () => {
@@ -361,8 +392,7 @@ setInterval(async () => {
 
 map.on('load', async () => {
   readHash();
-  const areas = await api('/api/areas');
-  $('area').innerHTML = areas.map(a => `<option value="${a.area_id}">${a.name}</option>`).join('');
+  const areas = await loadAreaList();
   if (!areas.length) { $('areainfo').textContent = 'No areas yet.'; return; }
   if (!areas.some(a => a.area_id === S.area)) S.area = areas[0].area_id;
   $('area').value = S.area; $('layer').value = S.layer; $('db').value = S.db;
