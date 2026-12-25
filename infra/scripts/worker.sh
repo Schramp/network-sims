@@ -9,8 +9,12 @@
 #                                 127.0.0.1:rport (default 18080 -> 8080, the dev viewer); from a laptop:
 #                                 ssh -t -L 8080:127.0.0.1:18080 <control-host> '~/network-sims/infra/scripts/worker.sh tunnel'
 #   worker.sh status              show worker IP / state
-#   worker.sh down                destroy worker
-#   worker.sh watchdog            destroy any network-sims droplet older than its TTL tag (for cron)
+#   worker.sh backup              copy the stack's state to the control host ($STATE_DIR): pg_dump of the
+#                                 database + incremental rsync of the data volumes (results, maps, terrain cache)
+#   worker.sh restore             put a backup into a fresh worker's stack (after up + compose up)
+#   worker.sh down                back up (unless NO_BACKUP=1), then destroy the worker
+#   worker.sh watchdog            destroy any network-sims droplet older than its TTL tag (for cron);
+#                                 backs up this host's worker first
 #
 # Token: $DIGITALOCEAN_TOKEN, or the file ~/.config/network-sims/do_token (mode 600).
 set -euo pipefail
@@ -20,6 +24,10 @@ TF_DIR="$HERE/../digitalocean"
 TOFU="${TOFU:-$(command -v tofu || echo "$HOME/bin/tofu")}"
 KEY="${WORKER_KEY:-$HOME/.ssh/network_sims_worker}"
 TOKEN_FILE="$HOME/.config/network-sims/do_token"
+STATE_DIR="${STATE_DIR:-$HOME/network-sims-data/worker-state}"
+# Compose volumes to keep (prefix deploy_). Not kept: pgdata (dumped instead), cache (tile cache), gui.
+BACKUP_VOLUMES="${BACKUP_VOLUMES:-results nbout geostore out}"
+DEPLOY_DIR=/work/network-sims/deploy
 
 if [[ -z "${DIGITALOCEAN_TOKEN:-}" && -r "$TOKEN_FILE" ]]; then
   DIGITALOCEAN_TOKEN="$(tr -d '[:space:]' < "$TOKEN_FILE")"
@@ -62,7 +70,46 @@ cmd_up() {
   echo "worker not ready after 10 minutes" >&2; exit 1
 }
 
+rsync_worker() {
+  rsync -a --info=stats1 -e "ssh -i $KEY -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$HOME/.ssh/known_hosts_network_sims" "$@"
+}
+
+cmd_backup() {
+  # Incremental: volumes are mirrored without --delete (results are content-addressed; an empty
+  # fresh worker can never wipe a backup). The database dump replaces the previous one (kept as .prev).
+  local ip; ip="$(worker_ip)"; [[ -n "$ip" ]] || { echo "no worker" >&2; return 1; }
+  mkdir -p "$STATE_DIR/volumes"
+  chmod 700 "$STATE_DIR"
+  ssh_worker "cd $DEPLOY_DIR && docker compose exec -T postgres pg_dump -Fc -U networksims networksims" > "$STATE_DIR/db.pgdump.part"
+  [[ -s "$STATE_DIR/db.pgdump.part" ]] || { echo "empty database dump; backup aborted" >&2; rm -f "$STATE_DIR/db.pgdump.part"; return 1; }
+  [[ -f "$STATE_DIR/db.pgdump" ]] && mv "$STATE_DIR/db.pgdump" "$STATE_DIR/db.pgdump.prev"
+  mv "$STATE_DIR/db.pgdump.part" "$STATE_DIR/db.pgdump"
+  for v in $BACKUP_VOLUMES; do
+    mkdir -p "$STATE_DIR/volumes/$v"
+    rsync_worker "root@$ip:/var/lib/docker/volumes/deploy_$v/_data/" "$STATE_DIR/volumes/$v/" | sed "s/^/$v: /" | grep -E "transferred|total size" || true
+  done
+  date -u +%FT%TZ > "$STATE_DIR/backup-time"
+  echo "backup in $STATE_DIR ($(du -sh "$STATE_DIR" | cut -f1))"
+}
+
+cmd_restore() {
+  # Needs the stack running on the worker (compose up). Stops the services that use the data,
+  # copies the volumes back, replaces the database with the dump, restarts.
+  local ip; ip="$(worker_ip)"; [[ -n "$ip" ]] || { echo "no worker" >&2; return 1; }
+  [[ -s "$STATE_DIR/db.pgdump" ]] || { echo "no backup in $STATE_DIR" >&2; return 1; }
+  ssh_worker "cd $DEPLOY_DIR && docker compose stop \$(docker compose config --services | grep -v '^postgres\$')"
+  for v in $BACKUP_VOLUMES; do
+    [[ -d "$STATE_DIR/volumes/$v" ]] || continue
+    ssh_worker "docker volume create deploy_$v >/dev/null"
+    rsync_worker "$STATE_DIR/volumes/$v/" "root@$ip:/var/lib/docker/volumes/deploy_$v/_data/" | sed "s/^/$v: /" | grep -E "transferred|total size" || true
+  done
+  ssh_worker "cd $DEPLOY_DIR && docker compose exec -T postgres pg_restore --clean --if-exists --no-owner -U networksims -d networksims" < "$STATE_DIR/db.pgdump"
+  ssh_worker "cd $DEPLOY_DIR && docker compose up -d" 2>&1 | tail -3
+  echo "restored backup of $(cat "$STATE_DIR/backup-time" 2>/dev/null || echo '?')"
+}
+
 cmd_down() {
+  [[ "${NO_BACKUP:-0}" == 1 ]] || cmd_backup || { echo "backup failed; destroy anyway with NO_BACKUP=1" >&2; exit 1; }
   local ip; ip="$(control_ip)"
   tf destroy -input=false -auto-approve -var "control_host_cidrs=[\"${ip:-0.0.0.0}/32\"]"
   rm -f "$HOME/.ssh/known_hosts_network_sims"
@@ -107,6 +154,9 @@ for d in json.load(sys.stdin).get("droplets", []):
         print(d["id"], d["name"], f"{age:.1f}h>{ttl}h")
 ' | while read -r id name why; do
     echo "watchdog: deleting droplet $id ($name, $why)"
+    if [[ "$id" == "$(tf output -no-color -raw droplet_id 2>/dev/null)" ]]; then
+      timeout 1800 "$0" backup < /dev/null || echo "watchdog: backup of $id failed"
+    fi
     curl -s -X DELETE -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" "https://api.digitalocean.com/v2/droplets/$id"
   done
 }
@@ -116,10 +166,12 @@ case "${1:-}" in
   down)     cmd_down ;;
   ssh)      shift; ssh_worker "$@" ;;
   sync)     cmd_sync ;;
+  backup)   cmd_backup ;;
+  restore)  cmd_restore ;;
   tunnel)   shift; echo "forwarding 127.0.0.1:${1:-18080} -> worker 127.0.0.1:${2:-8080}; Ctrl-C to stop"
             ssh_worker -N -o ExitOnForwardFailure=yes -L "127.0.0.1:${1:-18080}:127.0.0.1:${2:-8080}" ;;
   status)   cmd_status ;;
   extend)   shift; cmd_extend "$@" ;;
   watchdog) cmd_watchdog ;;
-  *) sed -n '2,10p' "$0"; exit 1 ;;
+  *) sed -n '2,17p' "$0"; exit 1 ;;
 esac

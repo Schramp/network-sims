@@ -51,8 +51,19 @@ infra/scripts/worker.sh extend 4              # keep it 4 more hours
 infra/scripts/worker.sh sync                  # copy the repo copy to /work/network-sims on the worker
 infra/scripts/worker.sh ssh [cmd]             # shell / command on the worker
 infra/scripts/worker.sh status
-infra/scripts/worker.sh down                  # destroy (droplet, firewall, ssh key)
+infra/scripts/worker.sh backup                # save the stack's state on the control host
+infra/scripts/worker.sh restore               # put the saved state into a fresh worker's running stack
+infra/scripts/worker.sh down                  # back up, then destroy (droplet, firewall, ssh key)
 ```
+
+**Persistence.** The stack's data lives on the worker. `backup` copies it to the control host
+(`~/network-sims-data/worker-state`, override with `STATE_DIR`): a database dump (queue, areas,
+job registry, labels; the previous dump kept as `.prev`) and the data volumes `results` (path
+loss), `nbout` (maps), `geostore` (terrain cache) and `out` (viewers), incrementally and never
+deleting (an empty fresh worker cannot wipe a backup). `down` and the watchdog back up before
+destroying; `NO_BACKUP=1 worker.sh down` skips it. On a new worker: `up`, the first start below,
+then `restore` (stops the services, copies the volumes back, replaces the database, restarts).
+The tile cache is not kept (rebuilt on demand).
 
 First start on a new worker:
 
