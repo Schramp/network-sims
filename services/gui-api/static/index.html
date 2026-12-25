@@ -39,7 +39,7 @@
   <h1>network-sims <a class="info" href="/manual.html" target="manual" title="Manual" style="font-size:12px">ⓘ manual</a></h1>
   <div class="note">Simulated RSRP and strongest cell per operator. P(serving) layers come from a network-behaviour
     map job: literature priors, <b>uncalibrated, not for casework</b>. Not an LR. <a class="info" href="/manual.html#6-reading-the-results" target="manual" title="How to read the results">ⓘ</a></div>
-  <label>Area <select id="area"></select> <button id="areareload" title="reload list">↻</button> <a class="info" href="/manual.html#3-area-simulations" target="manual" title="Area simulations">ⓘ</a></label>
+  <label>Area <select id="area"></select> <a class="info" href="/manual.html#3-area-simulations" target="manual" title="Area simulations">ⓘ</a></label>
   <div id="areainfo" class="muted"></div>
   <label>Operator (MNC) <select id="mnc"></select> <a class="info" href="/manual.html#41-side-panel" target="manual" title="Side panel">ⓘ</a></label>
   <label>Layer
@@ -56,7 +56,7 @@
         <option value="pnone">P(no service)</option>
       </optgroup>
     </select> <a class="info" href="/manual.html#42-layers" target="manual" title="Layers">ⓘ</a></label>
-  <label>Map job <select id="pjob" style="max-width: 230px"></select> <button id="pjobreload" title="reload list">↻</button> <a class="info" href="/manual.html#51-map-pserving-cell-x" target="manual" title="Map jobs">ⓘ</a></label>
+  <label>Map job <select id="pjob" style="max-width: 230px"></select> <a class="info" href="/manual.html#51-map-pserving-cell-x" target="manual" title="Map jobs">ⓘ</a></label>
   <div id="pjobinfo" class="muted"></div>
   <label id="dbrow">X = <input type="number" id="db" value="6" min="1" max="20" step="1"> dB</label>
   <label>Opacity <input type="range" id="opacity" min="0" max="1" step="0.05" value="0.7"></label>
@@ -319,7 +319,6 @@ async function loadPjob() {
   if (S.cell) selectCell(S.cell);
 }
 $('pjob').onchange = () => { S.pjob = $('pjob').value || null; loadPjob(); };
-$('pjobreload').onclick = () => loadPjobList();
 // Area list: rebuilt from the server, keeping the current selection.
 async function loadAreaList() {
   const areas = await api('/api/areas');
@@ -337,7 +336,6 @@ function refreshOnTouch(id, load) {
   const go = () => { if (Date.now() - last > 5000 && (id !== 'pjob' || S.area)) { last = Date.now(); load().catch(() => {}); } };
   for (const ev of ['pointerenter', 'touchstart', 'focus']) $(id).addEventListener(ev, go, { passive: true });
 }
-$('areareload').onclick = () => loadAreaList();
 
 async function loadPjobList() {
   let jobs = [];
