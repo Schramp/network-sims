@@ -112,6 +112,49 @@ Tiles are computed on demand; the cache is tied to what actually affects a tile:
 - Remaining latency: SSH tunnel + 6 browser connections per host; goes away with HTTP/2
   behind Caddy.
 
+## 5b. Planned feature: indoor toggle (building entry loss)
+
+Status: documented for later (2026-12-25). Today the receiver is outdoors at street level
+(1.5 m) with no building entry loss.
+
+**What.** A GUI switch *outdoor / indoor traditional / indoor thermally efficient* plus a
+probability slider, applied in the link budget, so no new simulation is needed.
+
+**Model: ITU-R P.2109** (building entry loss), per cell from its frequency and the elevation
+angle (already computed per source in `ns_linkbudget.geometry`):
+
+- Building type: *traditional* vs *thermally efficient* (metallised glass, foil insulation).
+- Probability P: loss not exceeded at P % of locations (median = 50 %).
+- Indicative medians below 3 GHz (own calculation from the P.2109 formulas, to verify in the
+  implementation): traditional ~14 dB at 800 MHz, ~15 dB at 2.6 GHz; thermally efficient
+  ~31 dB at both. Spread between locations ~10 dB (σ), larger than the band difference.
+
+**What it will and will not show.**
+
+- Below 3 GHz P.2109 is only weakly frequency dependent; low band "wins" indoors mainly
+  through lower path loss and because a uniform loss pushes high bands below usable level
+  first.
+- The *strongest cell* layer changes little (a near-uniform loss shifts all cells); the
+  *RSRP* layer drops, and a new **"cells above X dBm"** layer shows indoor coverage holes and
+  where only low band remains.
+- Real band choice indoors follows idle-mode reselection priorities and thresholds; that
+  belongs to the network-behaviour component (`network-behaviour.md`, indoor/outdoor row).
+
+**Implementation sketch.**
+
+1. `ns_linkbudget`: `building_entry_loss_db(f_mhz, theta_deg, kind, p)` per P.2109 (tests
+   against the recommendation's example values).
+2. gui-api: tile / point / cells parameters `indoor=traditional|efficient&p=50`, part of the
+   tile key; new layer `above` with a threshold.
+3. GUI: switch, P slider, threshold for the new layer.
+4. Later: building footprints (BAG / OSM buildings) so indoor applies only to pixels inside
+   buildings; floor height; indoor measurements, when available, to calibrate.
+
+**Forensic use.** Indoor/outdoor is a hypothesis attribute (`lr-engine.md`): an explicit
+choice or a prior mixture (e.g. 80 % indoor) with the P.2109 spread as uncertainty, never a
+silent global setting. Drive-survey calibration does not cover indoor penetration
+(`calibration-validation.md`, road bias).
+
 ## 6. Architecture of the UI
 
 ```
@@ -148,6 +191,7 @@ Caddy ─► oauth2-proxy ─► gui-api (FastAPI, backend for the frontend)
 4. **Cell editing** (L3) with override layer and export/import.
 5. **Caddy + oauth2-proxy + hostname** when a persistent host is chosen.
 6. Forensic screens (L4) once network-behaviour and the LR engine exist.
+7. Indoor toggle (section 5b): P.2109 building entry loss in the link budget.
 
 ## Open questions
 
