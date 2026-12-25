@@ -77,6 +77,8 @@
 <script>
 const S = { area: null, mnc: null, layer: 'best', cell: null, db: 6, ov: null, edits: {}, pjob: null };
 let PMAP = null;
+const pmapMnc = () => PMAP && PMAP.cells.length ? PMAP.cells[0].key.split('-')[1] : null;
+const pmapOk = () => PMAP && pmapMnc() === S.mnc;
 const isP = l => l && l[0] === 'p';
 let AREA = null, CELLS = [], BYKEY = {};
 const RAMPS = {
@@ -111,7 +113,7 @@ map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }));
 
 function tileUrl() {
   if (isP(S.layer)) {
-    if (!PMAP || (S.layer === 'pcell' && !S.cell)) return null;
+    if (!pmapOk() || (S.layer === 'pcell' && !S.cell)) return null;
     const q = new URLSearchParams({ v: PMAP.style_version });
     if (S.layer === 'pcell') q.set('cell', S.cell);
     return `/api/behaviour/${encodeURIComponent(S.pjob)}/tiles/${S.layer}/{z}/{x}/{y}.png?${q}`;
@@ -263,12 +265,19 @@ map.on('click', async e => {
   if (S.ov) q.set('ov', S.ov);
   const r = await api(`/api/areas/${encodeURIComponent(S.area)}/point?${q}`);
   let pp = null;
-  if (PMAP) { try { pp = await api(`/api/behaviour/${encodeURIComponent(S.pjob)}/point?lon=${e.lngLat.lng}&lat=${e.lngLat.lat}`); } catch { pp = null; } }
+  if (pmapOk()) { try { pp = await api(`/api/behaviour/${encodeURIComponent(S.pjob)}/point?lon=${e.lngLat.lng}&lat=${e.lngLat.lat}`); } catch { pp = null; } }
   const P = Object.fromEntries(((pp && pp.cells) || []).map(c => [c.key, c.p]));
   if (!r.cells.length) { $('point').textContent = 'No cell of this operator within range.'; return; }
   const pcol = !!(pp && pp.inside);
+  const rs = Object.fromEntries(r.cells.map(c => [c.key, c.rsrp_dbm]));
+  const ptable = pcol ? `<div class="muted" style="margin-top:6px"><b>P(serving)</b> (${PMAP.record_kind} records):
+    listed cells + P(other) ${pp.p_other} + P(no service) ${pp.p_none} = 1</div>
+    <table><thead><tr><th></th><th>Cell</th><th>P</th><th>RSRP</th></tr></thead><tbody>${pp.cells.map(c =>
+    `<tr data-key="${c.key}"><td><span class="sw" style="background:${c.colour}"></span></td><td>${c.key}</td>
+    <td>${c.p.toFixed(3)}</td><td>${rs[c.key] ?? '–'}</td></tr>`).join('')}</tbody></table>` :
+    (PMAP && !pmapOk() ? `<div class="note">The selected map job is for operator ${pmapMnc()}, not ${S.mnc}: no P shown.</div>` : '');
   $('point').innerHTML = `<div class="muted">${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)} ·
-    margin ${r.margin_db ?? '–'} dB${pcol ? ` · P(other) ${pp.p_other} · P(no service) ${pp.p_none}` : ''}</div>
+    margin ${r.margin_db ?? '–'} dB</div>${ptable}<div class="muted" style="margin-top:6px"><b>RSRP</b> (strongest first)</div>
     <table><thead><tr><th></th><th>Cell</th><th>RSRP</th>${pcol ? '<th>P</th>' : ''}<th>Dist</th></tr></thead>
     <tbody>${r.cells.map(c => `<tr data-key="${c.key}"><td><span class="sw" style="background:${c.colour}"></span></td>
     <td>${c.key}</td><td>${c.rsrp_dbm}</td>${pcol ? `<td>${P[c.key] !== undefined ? P[c.key].toFixed(2) : '<0.01'}</td>` : ''}
@@ -283,14 +292,21 @@ $('area').onchange = () => {
   loadArea(true).then(loadPjobList);
 };
 $('mnc').addEventListener('change', () => { $('point').textContent = 'Click the map again for this operator.'; });
-$('mnc').onchange = () => { S.mnc = $('mnc').value; refreshOverlay(); refreshSectors(); renderCellList(); };
+$('mnc').onchange = () => { S.mnc = $('mnc').value;
+  if (PMAP && !pmapOk()) $('pjobinfo').innerHTML += ` <span class="note">(map job is for operator ${pmapMnc()})</span>`;
+  refreshOverlay(); refreshSectors(); renderCellList(); };
 $('layer').onchange = () => { S.layer = $('layer').value; refreshOverlay(); };
 async function loadPjob() {
   PMAP = null; $('pjobinfo').textContent = '';
   if (S.pjob) {
     try {
       PMAP = await api(`/api/behaviour/${encodeURIComponent(S.pjob)}`);
-      $('pjobinfo').innerHTML = `<span class="note">${PMAP.calibration}</span> · ${PMAP.cells.length} cells ·
+      const m = pmapMnc();
+      if (m && m !== S.mnc && AREA && AREA.operators.includes(m)) {
+        S.mnc = m; $('mnc').value = m; refreshSectors(); renderCellList();
+        $('point').textContent = 'Operator switched to the map job\'s operator; click the map again.';
+      }
+      $('pjobinfo').innerHTML = `<span class="note">${PMAP.calibration}</span> · operator ${pmapMnc()} · ${PMAP.cells.length} cells ·
         ${PMAP.pixel_size_m} m · ${PMAP.n_draws} parameter draws · record kind ${PMAP.record_kind}`;
     } catch (err) { $('pjobinfo').textContent = 'Not a finished network-behaviour map job.'; }
   }
