@@ -107,3 +107,14 @@ Test area for development: **Ypenburg** (The Hague), circle of 5 km radius aroun
    - Estimates for calibration/validation only, never a substitute for the operator list in a case.
    - The real-ID-to-site mapping is internal data.
    - Needs: points mode in the propagation adapters, `linkbudget`, measurement ingest.
+
+## Register per-antenna data (2026-12-25)
+
+The Dutch register's WFS has, besides the installation layer `ms:Antennes`, a per-antenna layer
+`ms:Antennes_Groepen` (link `AI_ID` ∈ `ANT_IDS`): service (LTE, 5G NR, UMTS, …), height, main beam
+direction, carrier frequency, transmit power (ERP, dBW), directional or not, dates. Each LTE
+installation-antenna id holds one operator's sectors × carriers. Carrier frequencies cluster cleanly
+by operator (co-occurrence at one installation ≥ 0.9 within an operator, ~0 between operators), so
+the synthetic generator derives operators from the data without operator names. For cell registry
+work this layer is the `public_register` source for height, azimuth, band and power estimates;
+operator lists still supply cell ids, and tilt stays a prior.

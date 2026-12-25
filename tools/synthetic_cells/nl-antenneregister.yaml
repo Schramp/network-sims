@@ -8,4 +8,21 @@ fields:
   nr_count: VIJFG           # number of 5G antennas
   mobile_count: MOBIELE_COMMUNICATIE
   small_cell: SMALL_CELL_INDICATOR
+  antenna_ids: ANT_IDS      # comma-separated ids of the installation's antennas (links to groups)
+  x: X                      # coordinates (NDJSON snapshots; GeoPackage uses the geometry)
+  y: Y
 small_cell_values: ["J", "Ja", "1", "true"]
+# Per-antenna rows (WFS layer ms:Antennes_Groepen): one row per sector antenna and carrier.
+groups:
+  layer: antennes_groepen
+  fields:
+    id: ID
+    link: AI_ID               # matches an entry of the installation's antenna_ids
+    service: SAT_CODE
+    height: HOOGTE            # m above ground
+    azimuth: HOOFDSTRAALRICHTING  # degrees
+    frequency: FREQUENTIE     # text, e.g. "1865 MHz"
+    power: ZENDVERMOGEN       # ERP, dBW
+    directional: DIR_NONDIR
+  lte_services: ["LTE"]
+  non_directional_value: "N"

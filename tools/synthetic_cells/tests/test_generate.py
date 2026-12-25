@@ -80,3 +80,55 @@ def test_installation_parameters_independent_of_area(tmp_path):
     assert len(common) >= 2  # both installations of the shared roof
     for sid in common:
         assert [c for c in ca if c.site_id == sid] == [c for c in cb if c.site_id == sid]
+
+
+def test_frequency_conversion():
+    from generate import mhz_to_earfcn, parse_mhz
+
+    assert mhz_to_earfcn(1865.0) == (3, 1800) and mhz_to_earfcn(796.0) == (20, 6200)
+    assert mhz_to_earfcn(1487.0) == (32, 10270) and mhz_to_earfcn(2675.0) == (7, 3300)
+    assert parse_mhz("1865 MHz") == 1865.0 and parse_mhz("2.6 GHz") == 2600.0 and parse_mhz(None) is None
+    with pytest.raises(ValueError):
+        mhz_to_earfcn(3500.0)
+
+
+def _groups_fixture():
+    """Two operators: A uses 796 + 1850 MHz, B uses 806 + 2120 MHz (always together)."""
+    carriers = {}
+    for i in range(30):
+        carriers[f"a{i}"] = {796.0, 1850.0}
+        carriers[f"b{i}"] = {806.0, 2120.0}
+    return carriers
+
+
+def test_operator_clusters_from_carrier_cooccurrence():
+    from generate import operator_clusters
+
+    op = operator_clusters(_groups_fixture(), min_support=20, min_ratio=0.5)
+    assert op[796.0] == op[1850.0] and op[806.0] == op[2120.0] and op[796.0] != op[806.0]
+
+
+def test_generate_from_groups(register):
+    from generate import generate_from_groups, operator_clusters, rs_power_dbm
+
+    rows = read_register(register, MAPPING, (77_000, 444_000, 92_000, 459_000))
+    for r in rows:  # link installations to antenna ids
+        r["antenna_ids"] = [f"ai-{r['id']}-{round(r['x'])}"]
+    a_rows = [r for r in rows if r["id"] == "a"]
+    sector = lambda mhz, az, p=30.0, h=25.0: {"mhz": mhz, "azimuth": az, "power": p, "height": h,
+                                             "directional": True, "id": f"{mhz}-{az}"}
+    groups = {a_rows[0]["antenna_ids"][0]: [sector(796, az) for az in (0, 120, 240)] + [sector(1850, az) for az in (0, 120, 240)]
+              + [sector(1850, 0)],  # duplicate row (MIMO): one cell
+              a_rows[1]["antenna_ids"][0]: [sector(806, 60, p=-5), sector(2120, 60)]}
+    op = operator_clusters(_groups_fixture())
+    sites, cells, stats = generate_from_groups(rows, groups, op, PROFILE, MAPPING["crs"], seed=1)
+    assert len(sites) == 2 and stats["without_groups"] == 2  # b and c have no antenna rows
+    s1 = [c for c in cells if c.site_id == sites[0].id]
+    assert len(s1) == 6 and {c.arfcn for c in s1} == {6200, 1650}
+    assert s1[0].height_agl_m.value == 25.0 and s1[0].height_agl_m.source.value == "public_register"
+    assert {c.id.mnc for c in s1} != {c.id.mnc for c in cells if c.site_id == sites[1].id}  # two operators
+    c800 = next(c for c in s1 if c.arfcn == 6200)
+    assert c800.rs_power_dbm.value == pytest.approx(rs_power_dbm(30.0, 20, PROFILE["register"]["power"]), abs=0.05)
+    assert stats["power_from_prior"] == 1  # ERP -5 dBW is outside the valid range
+    again = generate_from_groups(rows, groups, op, PROFILE, MAPPING["crs"], seed=1)[1]
+    assert [c.model_dump() for c in again] == [c.model_dump() for c in cells]

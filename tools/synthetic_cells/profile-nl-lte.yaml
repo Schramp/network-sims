@@ -23,3 +23,16 @@ small:
 tilt_deg: {value: 4, dist: normal, spread: 2}
 rs_power_dbm: {value: 18, dist: normal, spread: 3}
 valid_from: "2026-01-01T00:00:00Z"
+# Groups mode (--groups): register values become estimates with these spreads; operators are
+# derived from carrier co-occurrence; only tilt (and missing values) come from the priors above.
+register:
+  height_spread_m: 1.0
+  azimuth_spread_deg: 5.0
+  power:
+    gain_dbi: 17.0            # same maximum gain as the link budget (ns_linkbudget default)
+    spread_db: 2.0            # unknown bandwidth / gain / ERP definition
+    valid_erp_dbw: [10, 45]   # outside: use the rs_power_dbm prior
+    bandwidth_mhz: {1: 15, 3: 20, 7: 20, 8: 10, 20: 10, 28: 10, 32: 20, default: 10}
+  operators_from_carriers:
+    min_support: 20           # installations a carrier pair must share
+    min_ratio: 0.5            # ... as a fraction of the rarer carrier's installations
