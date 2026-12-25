@@ -82,3 +82,13 @@ def test_legacy_settings_keep_old_pattern():
     _, st, _ = antenna.load_settings(SETTINGS + ":legacy-36814")
     out, _ = antenna.apply(sites, cells, st, seed=1)
     assert {c.pattern.theta3db_deg for c in out} == {10.0} and all(c.tilt_deg.lo is None for c in out)
+
+
+def test_colocated_sites_are_no_neighbours():
+    sites, cells = _net()
+    dlon = 20 / (111_195 * math.cos(math.radians(52)))
+    sites.append(Site(id="s0b", position=Position(lon=4.0 + dlon, lat=52.0)))  # same mast, other antenna id
+    cells.append(_cell("s0b", 99, 1850.0, 1650))
+    st = {"colocated_m": 100, "groups": [{"name": "all", "mhz": [0, 10000]}]}
+    assert antenna.nearest_spacing(sites, cells, st)[("s0", "all")] == pytest.approx(500, abs=2)
+    assert antenna.nearest_spacing(sites, cells, {"groups": st["groups"]})[("s0", "all")] == pytest.approx(20, abs=1)

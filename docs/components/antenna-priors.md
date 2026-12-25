@@ -31,25 +31,36 @@ Distribution specs: fixed number, normal (optionally truncated), lognormal, unif
 Planning rule: the upper −3 dB edge of the vertical beam is aimed at the coverage edge.
 
 ```
-tilt = θ3dB/2 + atan((h − h_rx) / (κ·D)) + δ_group + ε        truncated to [lo, hi]
+tilt = g·θ3dB/2 + atan((h − h_rx) / (κ·D)) + δ_group + ε        truncated to [lo, hi]
 ```
 
+- `g` edge fraction: 1 = upper −3 dB edge at the coverage edge (mid / high band), 0.5 for the low
+  band (coverage layer aimed between beam centre and upper edge; with its wide beam the full
+  upper-edge rule gave ~9° average, against ~3° typical below 1 GHz in ITU-R M.2292).
+
 - `h` antenna height (register), `h_rx` = 1.5 m.
-- `D` distance to the nearest other site of the same operator with a cell in the same band group
-  (fallback `default_spacing_m` when there is none in the area).
+- `D` distance to the nearest other site of the same operator with a cell in the same band group,
+  ignoring sites within `colocated_m` = 100 m (registers list several antenna ids per mast or
+  rooftop; without this, D collapsed to metres and tilts hit the upper bound). Fallback
+  `default_spacing_m` when there is none in the area.
 - `κ` coverage edge as a multiple of D; lognormal, median 1.5, σ_log 0.5, drawn **per operator**
   (a planning style). Median 1.5 reproduces the two documented real networks: ≈ 4° average
   (urban WCDMA 2.1 GHz, ~30 m, ISD 400–1200 m; Simonsson et al., VTC 2011) and 6.1° average
   (LTE 2.6 GHz, ISD 260 m, 5.4° beam; Nguyen et al., VTC-Fall 2013). Simulation optima
   (κ ≈ 0.67, Isotalo 2005) tilt 1–2° more than real networks.
-- `δ_group` offset per operator and band group: low band N(−1°, 1.5°) (coverage layer tilted less;
+- `δ_group` offset per operator and band group: low band N(−1.5°, 1°) (coverage layer tilted less;
   practitioner statement, unverified), others 0.
-- `ε` per cell: N(0, 2.5°) low band, N(0, 1.5°) otherwise.
+- `ε` per cell: N(0, 2°) low band, N(0, 1.5°) otherwise.
 - Bounds: [0°, 14°] low band, [0°, 12°] mid / high (RET ranges of commercial panels plus
   practice "well below 10°"), [−2°, 9°] for 3.5 GHz broadcast beams.
 
 Each cell stores the drawn tilt as an Estimate (normal, `estimate_sd`, bounds `lo`/`hi`), so the
 Monte Carlo draws around it within the physical range (contract 0.6.0: Estimate bounds).
+
+Result for the Ypenburg test list (register-based, 2,110 cells, nearest same-band site median
+≈ 630 m): tilt median / 10–90% range low 3.9° (0.6–7.3°), mid 4.4° (2.1–7.0°), high 4.3°
+(2.1–6.9°); 7% of low-band cells at the 0° bound. Consistent with the two real networks
+(≈ 4° and 6.1° averages) and practice (4–6°, "well below 10°").
 
 Draw hierarchy: per operator κ, δ; per (site, band group) one antenna type (beamwidths, side
 lobes); per cell ε.

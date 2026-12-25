@@ -37,6 +37,7 @@ settings:
     rx_height_m: 1.5
     default_spacing_m: 3000   # no other same-operator site in the band group within the area
     min_spacing_m: 50
+    colocated_m: 100          # other antennas of the same operator on the same mast / rooftop are no neighbours
     # Coverage edge = kappa x nearest same-band site distance. Median 1.5 reproduces the ~4° and
     # ~6° average tilts of the two documented real networks; per operator.
     kappa: {dist: lognormal, median: 1.5, sigma_log: 0.5}
@@ -57,8 +58,9 @@ settings:
         a_max_db: &amax {dist: uniform, lo: 15, hi: 30}       # front-to-back, in situ
         tilt:
           model: geometric
-          offset_deg: {dist: normal, mean: -1, sd: 1.5}       # coverage layer: less tilt (unverified)
-          noise_deg: {dist: normal, mean: 0, sd: 2.5}
+          edge_fraction: 0.5      # coverage layer: aimed between beam centre and upper edge (ITU-R M.2292: ~3°)
+          offset_deg: {dist: normal, mean: -1.5, sd: 1.0}     # coverage layer: less tilt (practice; unverified)
+          noise_deg: {dist: normal, mean: 0, sd: 2.0}
           bounds: [0, 14]
           estimate_sd: 3.0
       - name: mid            # 1500 (SDL) / 1800 / 2100 MHz

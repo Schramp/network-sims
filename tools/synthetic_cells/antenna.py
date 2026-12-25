@@ -9,10 +9,11 @@ Tilt models:
 - ``prior``: tilt drawn from a fixed distribution (independent of geometry).
 - ``geometric``: planning rule, upper −3 dB edge aimed at a coverage edge κ·D away::
 
-      tilt = θ3dB/2 + atan((h − h_rx) / (κ·D)) + δ + ε,   truncated to [lo, hi]
+      tilt = g·θ3dB/2 + atan((h − h_rx) / (κ·D)) + δ + ε,   truncated to [lo, hi]
 
-  h = antenna height, D = distance to the nearest other site of the same operator with a cell in
-  the same band group, κ ~ prior per operator, δ ~ prior per operator and band group (offset of
+  g = edge fraction (1: upper −3 dB edge at the coverage edge, 0: beam centre), h = antenna
+  height, D = distance to the nearest other site of the same operator with a cell in the same
+  band group, ignoring sites within ``colocated_m`` (other antennas of the same mast / rooftop), κ ~ prior per operator, δ ~ prior per operator and band group (offset of
   the band group), ε ~ prior per cell.
 
 Draw hierarchy (all seeded from the run seed, so a list is reproducible):
@@ -99,12 +100,14 @@ def nearest_spacing(sites: list[Site], cells: list[Cell], settings: dict) -> dic
     for c in cells:
         members.setdefault((c.id.mnc, band_group(settings, c.frequency_mhz)["name"]), set()).add(c.site_id)
     default = float(settings.get("default_spacing_m", 3000.0))
+    colocated = float(settings.get("colocated_m", 0.0))
     out = {}
     for (mnc, g), ids in members.items():
         ids = sorted(ids)
         for a in ids:
             ax, ay = xy[a]
-            d = min((math.hypot(ax - xy[b][0], ay - xy[b][1]) for b in ids if b != a), default=default)
+            d = min((dd for b in ids if b != a and (dd := math.hypot(ax - xy[b][0], ay - xy[b][1])) > colocated),
+                    default=default)
             out[(a, g)] = max(d, float(settings.get("min_spacing_m", 50.0)))
     return out
 
@@ -136,11 +139,12 @@ def apply(sites: list[Site], cells: list[Cell], settings: dict, seed: int) -> tu
         elif t["model"] == "geometric":
             h = c.height_agl_m.value - float(settings.get("rx_height_m", 1.5))
             d = op["kappa"] * spacing[key]
-            tilt = ant["vertical_hpbw_deg"] / 2 + math.degrees(math.atan2(max(h, 0.0), d)) + op[("delta", name)] \
+            tilt = float(t.get("edge_fraction", 1.0)) * ant["vertical_hpbw_deg"] / 2 + math.degrees(math.atan2(max(h, 0.0), d)) + op[("delta", name)] \
                 + sample(t.get("noise_deg", 0.0), rng)
         else:
             raise ValueError(f"unknown tilt model {t['model']!r}")
-        clipped = (lo is not None and tilt < lo) or (hi is not None and tilt > hi)
+        clipped_lo = lo is not None and tilt < lo
+        clipped_hi = hi is not None and tilt > hi
         tilt = min(max(tilt, -math.inf if lo is None else lo), math.inf if hi is None else hi)
         directional = c.pattern.phi3db_deg < 360 if c.pattern is not None else True
         pattern = Pattern3GPP(phi3db_deg=round(ant["horizontal_hpbw_deg"], 1) if directional else 360.0,
@@ -149,17 +153,23 @@ def apply(sites: list[Site], cells: list[Cell], settings: dict, seed: int) -> tu
         est = Estimate(value=round(tilt, 1), dist="normal", spread=t["estimate_sd"], source=Source.prior,
                        lo=lo, hi=hi)
         out.append(c.model_copy(update={"tilt_deg": est, "pattern": pattern}))
-        s = stats.setdefault(name, {"cells": 0, "tilt_sum": 0.0, "vhpbw_sum": 0.0, "spacing": [], "clipped": 0})
+        s = stats.setdefault(name, {"cells": 0, "tilt_sum": 0.0, "vhpbw_sum": 0.0, "spacing": [], "clipped_lo": 0,
+                                    "clipped_hi": 0, "tilts": []})
         s["cells"] += 1
         s["tilt_sum"] += tilt
         s["vhpbw_sum"] += ant["vertical_hpbw_deg"]
         s["spacing"].append(spacing[key])
-        s["clipped"] += clipped
+        s["clipped_lo"] += clipped_lo
+        s["clipped_hi"] += clipped_hi
+        s["tilts"].append(tilt)
     summary = {}
     for name, s in stats.items():
-        sp = sorted(s["spacing"])
+        sp, tl = sorted(s["spacing"]), sorted(s["tilts"])
+        q = lambda v, f: round(v[min(int(f * len(v)), len(v) - 1)], 1)
         summary[name] = {"cells": s["cells"], "mean_tilt_deg": round(s["tilt_sum"] / s["cells"], 2),
+                         "tilt_q10_q50_q90": [q(tl, 0.1), q(tl, 0.5), q(tl, 0.9)],
                          "mean_vertical_hpbw_deg": round(s["vhpbw_sum"] / s["cells"], 2),
-                         "median_spacing_m": round(sp[len(sp) // 2]), "clipped": s["clipped"]}
+                         "spacing_q10_q50_q90_m": [round(q(sp, 0.1)), round(q(sp, 0.5)), round(q(sp, 0.9))],
+                         "clipped_lo": s["clipped_lo"], "clipped_hi": s["clipped_hi"]}
     summary["kappa"] = {k: round(v["kappa"], 3) for k, v in sorted(per_op.items())}
     return out, summary
