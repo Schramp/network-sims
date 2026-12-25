@@ -3,7 +3,7 @@
 layer: antennes
 crs: EPSG:28992
 fields:
-  id: gml_id
+  id: ID
   lte_count: VIERG          # number of 4G antennas at the installation
   nr_count: VIJFG           # number of 5G antennas
   mobile_count: MOBIELE_COMMUNICATIE
