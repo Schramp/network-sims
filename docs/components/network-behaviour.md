@@ -25,6 +25,7 @@ Where propagation answers "how strong is each cell here?", this component answer
 | 5G NSA / SA | NSA: the CDR usually shows the LTE anchor cell, not the NR cell. SA: NR cell recorded | Context: network mode per operator and date |
 | Carrier aggregation | Record shows primary cell (PCell) | PCell selection only |
 | Indoor / outdoor | Building entry loss (tens of dB) changes which cell wins | Hypothesis attribute or marginalised with a prior |
+| Interference and detection | RSRP ignores interference, but a cell must be detectable (SINR ≳ −6 dB) and, if the operator uses RSRQ criteria, of sufficient quality; far high-band cells fail here first | Noise + co-channel RSSI with a load prior, RSRQ, detection limit (planned, see "Planned: signal level, interference and detection") |
 
 ## Usage profile and RRC state
 
@@ -226,6 +227,59 @@ All modes use the same RSRP realisations (the component owns the randomness), so
 The `marginal` output is a **complete categorical distribution** per pixel over all operator cells active at t that the device can use, summing to 1 (a CDR exists, so coverage is given). This is what lets the LR engine treat a CDR as "cell c and none of the alternatives" (see `lr-engine.md`).
 
 Probabilities are never exactly zero: output is a mixture with a small calibrated "unexplained" probability ε (registry errors, unmodelled effects). Without it a single unexpected record gives LR 0 or ∞.
+
+## Planned: signal level, interference and detection (next build)
+
+A first comparison of simulated with measured RSRP (strongest cell per carrier, 100 m bins, one
+operator, ~1,600 bins) showed the simulation **~17–24 dB too high in every band**, roughly
+constant with distance and the same for moving and stationary records. As a consequence, far
+cells on high-priority (high-band) layers pass the reselection threshold in many draws and get a
+sizeable P(serving), which the measurements contradict (such a layer served in well under 1 % of
+records there). Three changes, in this order:
+
+**1. Signal level.**
+
+- Wider transmit-power prior: ~±4 dB instead of ±2 dB, plus a structural correction for register
+  ERP summed over MIMO ports while RSRP is per port (−3 dB for 2 ports, −6 dB for 4).
+- A link bias per band (and later per environment class) in the calibration profile, fitted
+  from measurements. It is applied in network behaviour as a constant shift per draw, so no new
+  propagation is needed.
+- Which part belongs to power and which to propagation is settled with a reference model run
+  (Extended Hata urban on the same cells) and later per cell after cell matching. A constant
+  offset alone cannot separate the two.
+
+**2. Thresholds as absolute levels.**
+
+- Priority reselection uses `Srxlev = RSRP − q-RxLevMin > threshX-High`, so the effective
+  threshold is `q-RxLevMin + threshX-High` (dBm).
+- The current prior (q-RxLevMin U(−128, −120) dBm, threshX-High U(6, 16) dB) gives
+  −122 … −104 dBm, which is too permissive for capacity layers.
+- Provisional prior: threshX-High U(14, 26) dB, i.e. ≈ −114 … −94 dBm absolute.
+- To be replaced by per-operator values. Sources:
+  - SIB5 (per target frequency: `threshX-High`, `threshX-Low`, `cellReselectionPriority`,
+    `q-RxLevMin`) and SIB3 (`threshServingLow`, `s-NonIntraSearch`, `q-Hyst`), from modem logs
+    or a passive SIB decoder;
+  - the RSRP of the target layer at idle-mode switches in survey records with connection status.
+
+**3. Noise, RSRQ and detectability.**
+
+RSRP ignores interference; reselection does not entirely. Per draw, pixel and layer:
+
+| Quantity | Model |
+|---|---|
+| Noise per resource element | −174 dBm/Hz + 10·log10(15 kHz) + NF, NF ~ U(5, 9) dB → ≈ −127 … −123 dBm |
+| RSSI per resource element | Σ over co-channel cells (same EARFCN, same operator) of RSRP × load η (prior, e.g. U(0.3, 1.0) per draw), plus the cell's own RS power, plus noise |
+| SINR of a cell | RSRP / (RSSI − own contribution); for detection use the synchronisation-signal SINR, approximated by the RS SINR |
+| RSRQ | N·RSRP / RSSI over the carrier (≈ RSRP/RSSI per RE, minus 10·log10(12)) |
+| Detectable | SINR ≥ −6 dB (TS 36.133 inter-frequency detection range, ≈ −4 … −6 dB) **and** RSRP ≥ ≈ −124 dBm; undetectable cells cannot be selected or reselected to |
+| Suitability (Rel-9+) | `Squal = RSRQ − q-QualMin > 0` when the operator broadcasts q-QualMin (prior: probability of use, q-QualMin U(−20, −16) dB) |
+| RSRQ-based priority reselection | with probability p_Q (prior) the operator uses `threshServingLowQ` / `threshX-HighQ`: the move to a higher-priority layer then needs `Squal > threshX-HighQ` instead of the RSRP test |
+
+- All inputs are already in the path-loss rasters; the extra work is a sum over co-channel cells per layer.
+- Calibration: the survey's RSRQ per serving and neighbour record fits η and the noise figure;
+  the weakest neighbour records per carrier give the detection floor.
+
+Status: designed 2026-12-25, not built. Rerun the comparison and the test maps after building.
 
 ## Parameters (calibrated, not configured)
 
