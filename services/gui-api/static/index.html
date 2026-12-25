@@ -245,7 +245,6 @@ async function loadCells() {
 
 async function loadArea(fit) {
   AREA = await api(`/api/areas/${encodeURIComponent(S.area)}`);
-  const j = AREA.jobs || {};
   $('areainfo').textContent = areaSummary();
   $('mnc').innerHTML = AREA.operators.map(m => `<option>${m}</option>`).join('');
   if (!AREA.operators.includes(S.mnc)) S.mnc = AREA.operators[0];
@@ -347,6 +346,7 @@ window.addEventListener('hashchange', async () => {
 
 // A running area: refresh its job counts (and the map, which revalidates changed tiles) every 30 s.
 function areaSummary() {
+  const j = AREA.jobs || {};
   return `${AREA.plan.cells} cells · ${AREA.plan.jobs} sources · ${AREA.plan.implementation}` +
     ` ${(AREA.params.options || {}).model || ''} · ${AREA.params.pixel_size_m} m · jobs ${Object.entries(j).map(([k, v]) => `${k} ${v}`).join(', ')}`;
 }
