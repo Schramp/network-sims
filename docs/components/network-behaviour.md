@@ -18,7 +18,7 @@ Where propagation answers "how strong is each cell here?", this component answer
 | RSRP realisation | Strongest cell usually wins, but shadowing makes it random | Correlated random field from fusion (mean, σ, correlation length) |
 | Layer / RAT priority | Idle phones camp on the highest-priority band/RAT that is good enough, not on the strongest cell (TS 36.304 / 38.304 absolute-priority reselection) | Per operator × band priority and thresholds; unknown → prior, calibrated from measurements |
 | Offsets and hysteresis | Qhyst, Qoffset, A3 offset, cell individual offset, time-to-trigger shift borders | Parameter distributions per operator × band × environment |
-| History / movement | Hysteresis makes the serving cell depend on where the phone came from | Static mode: average over approach directions. Dynamic mode: trajectories |
+| History / movement | Hysteresis makes the serving cell depend on where the phone came from and how long it stayed | Markov chain over the camped cell, set by the hypothesis' dynamics class (see "History and hypothesis dynamics") |
 | RRC state | Idle: camped cell (reselection rules). Connected: serving cell after handovers. CDRs do not say which state applied | Mixture over regimes weighted by a **usage profile** (see "Usage profile and RRC state"); wiretap sequences contain both kinds of transition |
 | Device | Supported bands/RATs, measurement error, vendor implementation | Device offset and capability set; marginalised unless known |
 | Network state | Load balancing, outages, maintenance, temporary sites | Parameter uncertainty plus an "unexplained" floor |
@@ -162,6 +162,42 @@ to the core network. While the phone is idle that is the cell of its **last conn
 **UI.** A usage-profile switch (idle-dominated / connected-dominated / mixture) next to the
 planned indoor toggle (`web-ui.md` 5b), once this component exists; with RSRP alone the
 difference cannot be shown.
+
+## History and hypothesis dynamics
+
+Hysteresis and reselection make the recorded cell depend on the phone's past. How much
+depends on the hypothesis (`lr-engine.md`, dynamics classes). One mechanism covers all cases:
+
+**Camped cell as a Markov chain in time.** At each step the reselection / handover rules are
+applied to the RSRP at the current position:
+
+    RSRP_c(x, t) = mean_c(x) + S_c(x) + F_c(t)
+
+with S the spatial shadowing (fixed per location, correlated in space and between cells of a
+site) and F a small temporal fluctuation at a fixed position (people, doors, body; a few dB,
+prior to calibrate). Equal-priority neighbours are only measured when the serving cell drops
+below its measurement threshold and must beat it by Qhyst; higher-priority layers are measured
+periodically regardless and take over when above their threshold. The initial state is the
+history; the dwell time decides how much of it is forgotten.
+
+| Dynamics class | Initial state | Evolution | Output for the record time |
+|---|---|---|---|
+| **Static, long dwell** (home, hours) | Irrelevant | Stationary distribution of the chain at x (temporal fluctuation, priority-layer measurements, connection episodes with redirection / dedicated priorities all drive towards it) | Stationary distribution; cheap, per pixel |
+| **Semi-static** (crime scene, minutes) | Camped cell on arrival: chain run along approach paths into the area (road network as configuration data, or all directions with a stated prior) | Dwell T with local movement within radius r (shadowing varies over tens of metres, so movement partly re-randomises) | Distribution after T; moderate cost (short paths + neighbourhood) |
+| **Moving** (train, car) | Camped / serving cell at the start of the route window | Along the route at sampled speed and direction over a **spatially correlated** shadowing field; handover lags boundaries by ≈ v × TTT plus hysteresis in the direction of travel | Cell at the record time, and for last-known records the cell at t − A; expensive but limited to the route corridor |
+
+Consequences:
+
+- **Moving + last-known regime**: a data record of a travelling phone can carry a cell up to K
+  old; at 40 m/s and K = 5 min that is 12 km of route. The record's window is a route segment
+  [t − K, t], not a point.
+- **Vehicle penetration loss** (car roughly 5–10 dB, trains up to 20–30 dB with coated
+  windows; values to verify and calibrate) is a hypothesis attribute like indoor loss.
+- Spatially correlated fields are needed only for the moving class and the approach paths of
+  the semi-static class; a single record under a static hypothesis needs per-pixel draws with
+  cross-cell correlation only.
+- All dynamics parameters (T, r, approach-path weights, speed, direction, σ of F, penetration
+  losses) are Monte Carlo inputs and enter the sensitivity analysis.
 
 ## Evidence sources
 

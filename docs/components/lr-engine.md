@@ -35,7 +35,22 @@ A hypothesis is a spatial distribution p(x | H) over the grid, with a time windo
 | Point | Location + positional uncertainty (disc / Gaussian) | Never a single pixel: addresses and GPS fixes have uncertainty |
 | Area | Polygon with a density inside | Uniform, or weighted (e.g. by building footprint from 3D BAG / address points) |
 | Prior raster | Arbitrary density | For expert-defined distributions |
-| Attributes | Indoor / outdoor mix, floor height | Indoor shifts the RSRP field (building entry loss); marginalised with stated weights if unknown |
+| Route | Rail / road geometry + time window + speed distribution + direction | Travelling phone (H3-type); see dynamics below |
+| Attributes | Indoor / outdoor / in-vehicle mix, floor height, usage profile | Indoor and vehicle shift the RSRP field (building entry / vehicle penetration loss); usage profile sets the RRC regime mix (`network-behaviour.md`); marginalised with stated weights if unknown |
+
+Every hypothesis also carries a **dynamics class**, because the cell in a record depends on
+how the phone got there and how long it stayed (hysteresis, reselection history):
+
+| Dynamics | Typical hypothesis | Parameters (Monte Carlo, reported) |
+|---|---|---|
+| **Static, long dwell** | At home, at a friend's place (hours) | Temporal fluctuation σ; indoor mix |
+| **Semi-static** | At the crime scene for several minutes | Dwell time T, local movement radius r, approach paths (road network or all directions) |
+| **Moving** | Travelling by train or car | Route, speed distribution, direction, start time, vehicle penetration loss |
+
+The dynamics class and its parameters are part of the hypothesis: P(E | H1) and P(E | H2) are
+each computed with their own dynamics, and the report states them. Approach paths may only
+use information belonging to that hypothesis itself (no "came from home" under H1 when home
+is H2, unless the hypothesis says so).
 
 Evidence and hypotheses must agree on the time t (cell plan at that date) and the subscriber's operator.
 
