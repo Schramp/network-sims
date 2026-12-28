@@ -101,7 +101,11 @@ cmd_restore() {
   for v in $BACKUP_VOLUMES; do
     [[ -d "$STATE_DIR/volumes/$v" ]] || continue
     ssh_worker "docker volume create deploy_$v >/dev/null"
-    rsync_worker "$STATE_DIR/volumes/$v/" "root@$ip:/var/lib/docker/volumes/deploy_$v/_data/" | sed "s/^/$v: /" | grep -E "transferred|total size" || true
+    # The control host's uid differs from the services' uid: give the files the owner of the fresh volume
+    # (set by the service image), or 1000:1000 if the volume was never mounted.
+    owner="$(ssh_worker "stat -c %u:%g /var/lib/docker/volumes/deploy_$v/_data")"
+    [[ "$owner" == 0:0 ]] && owner=1000:1000
+    rsync_worker --chown="$owner" "$STATE_DIR/volumes/$v/" "root@$ip:/var/lib/docker/volumes/deploy_$v/_data/" | sed "s/^/$v: /" | grep -E "transferred|total size" || true
   done
   ssh_worker "cd $DEPLOY_DIR && docker compose exec -T postgres pg_restore --clean --if-exists --no-owner -U networksims -d networksims" < "$STATE_DIR/db.pgdump"
   ssh_worker "cd $DEPLOY_DIR && docker compose up -d" 2>&1 | tail -3
