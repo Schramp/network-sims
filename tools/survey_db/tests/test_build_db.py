@@ -19,7 +19,7 @@ def lte(dev, mission, grp, eci, earfcn, pci, serving, sec, lat=52.0, month=1, mn
     return {"version": "2.7.0", "messageType": "LteRecord", "data": d}
 
 
-def test_votes_and_resolution(tmp_path):
+def test_votes_and_resolution(tmp_path, monkeypatch):
     recs = []
     # device A: cell 1000 on 6300/115 in three missions (three episodes, two records each)
     for m in range(3):
@@ -57,7 +57,8 @@ def test_votes_and_resolution(tmp_path):
     src.write_text("".join(json.dumps(r) + "\n" for r in recs) + '{"version": "2.7.0", "messageType": "LteRe')
     subprocess.run([sys.executable, str(TOOL), "--input", str(src), "--out", str(tmp_path / "db"), "--threads", "1",
                     "--memory", "512MB", "--dominance", "4"], check=True, capture_output=True)
-    con = duckdb.connect(str(tmp_path / "db" / "survey.duckdb"))
+    monkeypatch.chdir(tmp_path / "db")  # views name their Parquet files relative to the database directory
+    con = duckdb.connect("survey.duckdb")
     assert con.execute("SELECT count(*) FROM lte").fetchone()[0] == 89
     assert con.execute("SELECT DISTINCT mcc, mnc FROM lte WHERE NOT serving").fetchall() == [(1, 1)]
     # by records the stale pair (20) would win over the real one (7); by episodes the real one wins 4 to 0

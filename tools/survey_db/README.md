@@ -19,7 +19,9 @@ Loads a Network Survey NDJSON export into Parquet + DuckDB (`build_db.py`) and v
 - Stale positions: runs of identical coordinates while the serving channel changes and the serving cells'
   clusters lie far from the frozen point (or `locationAge` is old) are `gps_stale`; they define no clusters.
 
-Measurement data and the database are internal: never commit them.
+Views name the Parquet files relative to the database directory: query with that directory as the
+working directory (`cd db && duckdb survey.duckdb`). Measurement data and the database are internal:
+never commit them.
 
 ```sh
 pip install duckdb

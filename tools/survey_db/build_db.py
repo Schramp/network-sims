@@ -110,6 +110,11 @@ def main() -> None:
             sf.chmod(0o600)
         salt = sf.read_text().strip()
 
+    # Views name the Parquet files relative to the database directory, so a copied database works
+    # anywhere: query it with that directory as the working directory.
+    a.input = os.path.abspath(a.input)
+    out = out.resolve()
+    os.chdir(out)
     con = duckdb.connect(str(out / "survey.duckdb"))
     con.execute(f"SET threads = {a.threads}; SET memory_limit = '{a.memory}'; SET preserve_insertion_order = false;")
     con.execute(f"SET temp_directory = '{out / 'tmp'}'")
@@ -139,8 +144,8 @@ def main() -> None:
 
     # id = row position in lte.parquet (stable while the file is not rebuilt)
     con.execute(f"CREATE OR REPLACE VIEW lte AS SELECT file_row_number AS id, * EXCLUDE (file_row_number) "
-                f"FROM read_parquet('{lte}', file_row_number = true)")
-    con.execute(f"CREATE OR REPLACE VIEW devices AS SELECT * FROM '{dev}'")
+                f"FROM read_parquet('{lte.name}', file_row_number = true)")
+    con.execute(f"CREATE OR REPLACE VIEW devices AS SELECT * FROM '{dev.name}'")
     con.execute("""
         CREATE OR REPLACE VIEW device_model AS
         SELECT dev, arg_max(model, n) AS model FROM devices GROUP BY dev""")
@@ -305,7 +310,7 @@ def resolve(con: duckdb.DuckDBPyConnection, out: pathlib.Path, a: argparse.Names
                r.second_episodes, r.cluster_share, r.n_candidates, r.n_near,
                CASE WHEN st.id IS NOT NULL THEN 'gps_stale' ELSE r.resolve_status END AS resolve_status,
                CASE WHEN st.id IS NULL AND r.resolve_status = 'ok' THEN r.eci_nearest END AS eci_resolved
-        FROM lte l LEFT JOIN '{res}' r USING (id) LEFT JOIN gps_stale st USING (id)""")
+        FROM lte l LEFT JOIN '{res.name}' r USING (id) LEFT JOIN gps_stale st USING (id)""")
     con.execute("""
         CREATE OR REPLACE TABLE resolve_summary AS
         SELECT serving, coalesce(resolve_status, 'unresolved') AS status, count(*) AS records
