@@ -147,10 +147,14 @@ infra/scripts/worker.sh down                  # back up, then destroy (droplet, 
 (<code>~/network-sims-data/worker-state</code>, override with <code>STATE_DIR</code>): a database dump (queue, areas,
 job registry, labels; the previous dump kept as <code>.prev</code>) and the data volumes <code>results</code> (path
 loss), <code>nbout</code> (maps), <code>geostore</code> (terrain cache) and <code>out</code> (viewers), incrementally and never
-deleting (an empty fresh worker cannot wipe a backup). <code>down</code> and the watchdog back up before
-destroying; <code>NO_BACKUP=1 worker.sh down</code> skips it. On a new worker: <code>up</code>, the first start below,
-then <code>restore</code> (stops the services, copies the volumes back, replaces the database, restarts).
-The tile cache is not kept (rebuilt on demand).</p>
+deleting (an empty fresh worker cannot wipe a backup). Derived work data under <code>/work</code> is kept too
+(<code>BACKUP_WORK_DIRS</code>, default <code>survey/db rt</code>: survey database, ray-tracing results); raw inputs such
+as the survey export are not, they stay on the control host. A worker that never ran the stack
+(only used for <code>/work</code> jobs) has no database: the backup skips database and volumes and keeps the
+previous ones. <code>down</code> and the watchdog back up before destroying; <code>NO_BACKUP=1 worker.sh down</code>
+skips it. On a new worker: <code>up</code>, then <code>restore</code> copies the work dirs back; after the first start
+below, <code>restore</code> again also stops the services, copies the volumes back, replaces the database and
+restarts. The tile cache is not kept (rebuilt on demand).</p>
 <p>First start on a new worker:</p>
 <pre><code class="language-sh">cd /work/network-sims/deploy
 printf 'POSTGRES_PASSWORD=%s\nORCH_WORKER_TOKEN=%s\nTAG=latest\n' &quot;$(openssl rand -hex 16)&quot; &quot;$(openssl rand -hex 16)&quot; &gt; .env

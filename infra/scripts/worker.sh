@@ -27,6 +27,7 @@ TOKEN_FILE="$HOME/.config/network-sims/do_token"
 STATE_DIR="${STATE_DIR:-$HOME/network-sims-data/worker-state}"
 # Compose volumes to keep (prefix deploy_). Not kept: pgdata (dumped instead), cache (tile cache), gui.
 BACKUP_VOLUMES="${BACKUP_VOLUMES:-results nbout geostore out}"
+BACKUP_WORK_DIRS="${BACKUP_WORK_DIRS:-survey/db rt}"   # under /work; raw inputs excluded
 DEPLOY_DIR=/work/network-sims/deploy
 
 if [[ -z "${DIGITALOCEAN_TOKEN:-}" && -r "$TOKEN_FILE" ]]; then
@@ -75,27 +76,47 @@ rsync_worker() {
 }
 
 cmd_backup() {
-  # Incremental: volumes are mirrored without --delete (results are content-addressed; an empty
-  # fresh worker can never wipe a backup). The database dump replaces the previous one (kept as .prev).
+  # Incremental: volumes and work dirs are mirrored without --delete (results are content-addressed; an
+  # empty fresh worker can never wipe a backup). The database dump replaces the previous one (kept as
+  # .prev). A worker that never ran the stack (e.g. only used for /work jobs) has no database: skipped.
   local ip; ip="$(worker_ip)"; [[ -n "$ip" ]] || { echo "no worker" >&2; return 1; }
-  mkdir -p "$STATE_DIR/volumes"
+  mkdir -p "$STATE_DIR/volumes" "$STATE_DIR/work"
   chmod 700 "$STATE_DIR"
-  ssh_worker "cd $DEPLOY_DIR && docker compose exec -T postgres pg_dump -Fc -U networksims networksims" > "$STATE_DIR/db.pgdump.part"
-  [[ -s "$STATE_DIR/db.pgdump.part" ]] || { echo "empty database dump; backup aborted" >&2; rm -f "$STATE_DIR/db.pgdump.part"; return 1; }
-  [[ -f "$STATE_DIR/db.pgdump" ]] && mv "$STATE_DIR/db.pgdump" "$STATE_DIR/db.pgdump.prev"
-  mv "$STATE_DIR/db.pgdump.part" "$STATE_DIR/db.pgdump"
-  for v in $BACKUP_VOLUMES; do
-    mkdir -p "$STATE_DIR/volumes/$v"
-    rsync_worker "root@$ip:/var/lib/docker/volumes/deploy_$v/_data/" "$STATE_DIR/volumes/$v/" | sed "s/^/$v: /" | grep -E "transferred|total size" || true
+  if [[ -n "$(ssh_worker "docker ps -q -f label=com.docker.compose.service=postgres" 2>/dev/null)" ]]; then
+    ssh_worker "cd $DEPLOY_DIR && docker compose exec -T postgres pg_dump -Fc -U networksims networksims" > "$STATE_DIR/db.pgdump.part"
+    [[ -s "$STATE_DIR/db.pgdump.part" ]] || { echo "empty database dump; backup aborted" >&2; rm -f "$STATE_DIR/db.pgdump.part"; return 1; }
+    [[ -f "$STATE_DIR/db.pgdump" ]] && mv "$STATE_DIR/db.pgdump" "$STATE_DIR/db.pgdump.prev"
+    mv "$STATE_DIR/db.pgdump.part" "$STATE_DIR/db.pgdump"
+    for v in $BACKUP_VOLUMES; do
+      mkdir -p "$STATE_DIR/volumes/$v"
+      rsync_worker "root@$ip:/var/lib/docker/volumes/deploy_$v/_data/" "$STATE_DIR/volumes/$v/" | sed "s/^/$v: /" | grep -E "transferred|total size" || true
+    done
+  else
+    echo "stack not running on the worker: database and volumes skipped (previous backup kept)"
+  fi
+  # Derived work data (not raw inputs, which stay on the control host): paths under /work.
+  for d in $BACKUP_WORK_DIRS; do
+    ssh_worker "test -d /work/$d" 2>/dev/null || continue
+    mkdir -p "$STATE_DIR/work/$d"
+    rsync_worker "root@$ip:/work/$d/" "$STATE_DIR/work/$d/" | sed "s|^|work/$d: |" | grep -E "transferred|total size" || true
   done
   date -u +%FT%TZ > "$STATE_DIR/backup-time"
   echo "backup in $STATE_DIR ($(du -sh "$STATE_DIR" | cut -f1))"
 }
 
 cmd_restore() {
-  # Needs the stack running on the worker (compose up). Stops the services that use the data,
-  # copies the volumes back, replaces the database with the dump, restarts.
+  # Work dirs are copied back first (no stack needed). Database and volumes need the stack running on the
+  # worker (compose up): stops the services that use the data, copies the volumes back, replaces the
+  # database with the dump, restarts.
   local ip; ip="$(worker_ip)"; [[ -n "$ip" ]] || { echo "no worker" >&2; return 1; }
+  for d in $BACKUP_WORK_DIRS; do
+    [[ -d "$STATE_DIR/work/$d" ]] || continue
+    ssh_worker "mkdir -p /work/$d && chmod 700 /work/${d%%/*}"
+    rsync_worker "$STATE_DIR/work/$d/" "root@$ip:/work/$d/" | sed "s|^|work/$d: |" | grep -E "transferred|total size" || true
+  done
+  if [[ -z "$(ssh_worker "docker ps -q -f label=com.docker.compose.service=postgres" 2>/dev/null)" ]]; then
+    echo "stack not running: work dirs restored, database and volumes not (start the stack and rerun)"; return 0
+  fi
   [[ -s "$STATE_DIR/db.pgdump" ]] || { echo "no backup in $STATE_DIR" >&2; return 1; }
   ssh_worker "cd $DEPLOY_DIR && docker compose stop \$(docker compose config --services | grep -v '^postgres\$')"
   for v in $BACKUP_VOLUMES; do
