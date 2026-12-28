@@ -103,8 +103,45 @@ def _simulation(inputs: PropagationInputs, views: dict, options: dict, pixel_m: 
         sim.SetITURP1812SurfaceProfileMethod(covlib.P1812SurfaceProfileMethod.P1812_USE_SURFACE_ELEV_DATA)
         sim.SetITURP1812TimePercentage(float(options.get("time_percent", 50.0)))
         sim.SetITURP1812LocationPercentage(float(options.get("location_percent", 50.0)))
-    sim.SetResultType(covlib.ResultType.PATH_LOSS_DB)
+    if options.get("tx_antenna"):
+        set_tx_antenna(sim, options["tx_antenna"])
+    sim.SetResultType(result_type(options))
     return sim, model
+
+
+def antenna_pattern_tables(a: dict) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+    """Horizontal (azimuth relative to boresight, gain dB) and vertical (elevation angle, +90 = nadir, gain dB)
+    tables of the 3GPP TR 36.814 sector pattern, normalised to 0 dB at boresight, untilted."""
+    phi3, th3 = float(a["phi3db_deg"]), float(a["theta3db_deg"])
+    a_max, sla = float(a.get("a_max_db", 25.0)), float(a.get("sla_v_db", 20.0))
+    h = [(az, -min(12.0 * (((az + 180.0) % 360.0 - 180.0) / phi3) ** 2, a_max)) for az in np.arange(0.0, 360.0, 1.0)]
+    v = [(el, -min(12.0 * (el / th3) ** 2, sla)) for el in np.arange(-90.0, 90.001, 0.25)]
+    return h, v
+
+
+def set_tx_antenna(sim, a: dict) -> None:
+    """Pattern inside crc-covlib (experimental option ``tx_antenna``): with TRANSMISSION_LOSS_DB the result
+    includes the transmitter gain. crc-covlib takes the vertical gain at the direct angle in line of sight and
+    at the terrain clearance angle (radio horizon) otherwise, unlike a geometric overlay."""
+    from crc_covlib import simulation as covlib
+
+    tx = covlib.Terminal.TRANSMITTER
+    h, v = antenna_pattern_tables(a)
+    sim.ClearAntennaPatterns(tx)
+    for az, g in h:
+        sim.AddAntennaHorizontalPatternEntry(tx, float(az), float(g))
+    for el, g in v:
+        sim.AddAntennaVerticalPatternEntry(tx, 0, float(el), float(g))
+    sim.SetAntennaMaximumGain(tx, float(a.get("max_gain_dbi", 17.0)))
+    sim.SetAntennaBearing(tx, covlib.BearingReference.TRUE_NORTH, float(a["azimuth_deg"]) % 360.0)
+    sim.SetAntennaElectricalTilt(tx, float(a.get("tilt_deg", 0.0)))
+    sim.SetAntennaPatternApproximationMethod(tx, covlib.PatternApproximationMethod[a.get("approximation", "SUMMING")])
+
+
+def result_type(options: dict):
+    from crc_covlib import simulation as covlib
+
+    return covlib.ResultType.TRANSMISSION_LOSS_DB if options.get("tx_antenna") else covlib.ResultType.PATH_LOSS_DB
 
 
 def haversine_m(lon1, lat1, lon2, lat2):
@@ -171,7 +208,7 @@ def run(inputs_json: dict, resolved: dict, options: dict, out_dir: str) -> dict:
     sim.SetReceptionAreaCorners(lat0, lon0, lat1, lon1)
     sim.SetReceptionAreaNumHorizontalPoints(nx)
     sim.SetReceptionAreaNumVerticalPoints(ny)
-    sim.SetResultType(covlib.ResultType.PATH_LOSS_DB)
+    sim.SetResultType(result_type(options))
     sim.GenerateReceptionAreaResults()
     status = int(sim.GetGenerateStatus())
 
@@ -201,7 +238,8 @@ def run(inputs_json: dict, resolved: dict, options: dict, out_dir: str) -> dict:
     pl[d > inputs.max_range_m] = NODATA
     out.GetRasterBand(1).WriteArray(pl)
     out.GetRasterBand(1).SetNoDataValue(NODATA)
-    out.GetRasterBand(1).SetDescription("path_loss_db")
+    quantity = "transmission_loss_db" if options.get("tx_antenna") else "path_loss_db"
+    out.GetRasterBand(1).SetDescription(quantity)
 
     od = Path(out_dir)
     od.mkdir(parents=True, exist_ok=True)
@@ -210,7 +248,7 @@ def run(inputs_json: dict, resolved: dict, options: dict, out_dir: str) -> dict:
                    creationOptions=["COMPRESS=DEFLATE", "PREDICTOR=YES", "BLOCKSIZE=512", "OVERVIEWS=NONE"])
     valid = pl[pl != NODATA]
     summary = {
-        "model": model, "generate_status": status, "area_points": [nx, ny],
+        "model": model, "quantity": quantity, "generate_status": status, "area_points": [nx, ny],
         "window": [t.window.width, t.window.height],
         "path_loss_db": {"min": float(valid.min()), "max": float(valid.max())} if valid.size else None,
     }

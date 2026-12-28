@@ -87,6 +87,27 @@ def test_free_space_matches_formula_and_grid(tmp_path):
     assert z[row, col] == pytest.approx(fspl(d, 1800), abs=1.0)
 
 
+def test_tx_antenna_gives_transmission_loss_with_pattern(tmp_path):
+    """Pattern inside crc-covlib: boresight north, 6 deg down-tilt. North: FSPL - Gmax - vertical loss at the
+    direct elevation angle; south: the horizontal back-lobe floor a_max on top."""
+    ref, views = view(tmp_path)
+    inp = inputs(ref)
+    ant = {"azimuth_deg": 0, "tilt_deg": 6.0, "max_gain_dbi": 17.0, "phi3db_deg": 65, "theta3db_deg": 7.0,
+           "a_max_db": 25.0, "sla_v_db": 20.0, "approximation": "SUMMING"}
+    r = run(inp.model_dump(mode="json"), views, {"model": "FREE_SPACE", "tx_antenna": ant}, str(tmp_path / "a"))
+    assert r["summary"]["quantity"] == "transmission_loss_db"
+    ds, z = read(r["path"])
+    gt = ds.GetGeoTransform()
+    col = int((SITE_X - gt[0]) / 50)
+    north = int((gt[3] - (SITE_Y + 3_000)) / 50)
+    south = int((gt[3] - (SITE_Y - 3_000)) / 50)
+    d = math.hypot(3_000, 28.5)
+    elev = math.degrees(math.atan(28.5 / 3_000))
+    a_v = min(12 * ((elev - 6.0) / 7.0) ** 2, 20.0)
+    assert z[north, col] == pytest.approx(fspl(d, 1800) - 17.0 + a_v, abs=1.0)
+    assert z[south, col] == pytest.approx(fspl(d, 1800) - 17.0 + a_v + 25.0, abs=1.5)
+
+
 def test_nodata_beyond_max_range(tmp_path):
     ref, views = view(tmp_path)
     r = run(inputs(ref, max_range=2_000).model_dump(mode="json"), views, {"model": "FREE_SPACE"}, str(tmp_path / "o"))

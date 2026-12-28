@@ -61,6 +61,19 @@ OPTIONS_SCHEMA = {
         "terrain_sampling_m": {"type": "number", "exclusiveMinimum": 0},
         "time_percent": {"type": "number", "minimum": 1, "maximum": 50, "default": 50},
         "location_percent": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 100, "default": 50},
+        # Experimental: TX pattern inside crc-covlib; the result is then transmission loss (path loss minus TX gain).
+        "tx_antenna": {
+            "type": "object",
+            "properties": {
+                "azimuth_deg": {"type": "number"}, "tilt_deg": {"type": "number"},
+                "max_gain_dbi": {"type": "number"}, "phi3db_deg": {"type": "number", "exclusiveMinimum": 0},
+                "theta3db_deg": {"type": "number", "exclusiveMinimum": 0}, "a_max_db": {"type": "number"},
+                "sla_v_db": {"type": "number"},
+                "approximation": {"enum": ["H_PATTERN_ONLY", "V_PATTERN_ONLY", "SUMMING", "WEIGHTED_SUMMING", "HYBRID"]},
+            },
+            "required": ["azimuth_deg", "phi3db_deg", "theta3db_deg"],
+            "additionalProperties": False,
+        },
     },
     "additionalProperties": False,
 }

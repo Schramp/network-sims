@@ -1,0 +1,12 @@
+# Tiled national 3D building dataset (NL). Whole tiles only; never bbox queries to the provider.
+name: 3dbag
+version: v20261215
+crs: EPSG:28992
+tile_index: tile_index-v20261215.fgb   # https://data.3dbag.nl/v20261215/tile_index.fgb (full index, 4,406 tiles)
+fields:
+  tile_id: tile_id
+  obj_url: obj_download
+obj_member:            # substring of the OBJ file name inside a tile archive, per LoD
+  "12": lod12
+  "13": lod13
+  "22": lod22
