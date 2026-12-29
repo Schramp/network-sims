@@ -133,11 +133,16 @@ cmd_restore() {
   echo "restored backup of $(cat "$STATE_DIR/backup-time" 2>/dev/null || echo '?')"
 }
 
+destroy_stack() {
+  # Droplet, firewall and SSH key of this host's worker, and its state; a droplet already gone is fine.
+  local ip; ip="$(control_ip)"
+  tf destroy -input=false -auto-approve -no-color -var "control_host_cidrs=[\"${ip:-0.0.0.0}/32\"]" < /dev/null
+  rm -f "$HOME/.ssh/known_hosts_network_sims"
+}
+
 cmd_down() {
   [[ "${NO_BACKUP:-0}" == 1 ]] || cmd_backup || { echo "backup failed; destroy anyway with NO_BACKUP=1" >&2; exit 1; }
-  local ip; ip="$(control_ip)"
-  tf destroy -input=false -auto-approve -var "control_host_cidrs=[\"${ip:-0.0.0.0}/32\"]"
-  rm -f "$HOME/.ssh/known_hosts_network_sims"
+  destroy_stack
 }
 
 cmd_extend() {
@@ -166,7 +171,11 @@ cmd_status() {
 }
 
 cmd_watchdog() {
-  # Lists droplets tagged network-sims and deletes those older than their network-sims-ttl-<N>h tag.
+  # Lists droplets tagged network-sims and deletes those older than their network-sims-ttl-<N>h tag. This
+  # host's own worker is backed up first and destroyed with its firewall and key (state cleared); a droplet
+  # of another host's state is only deleted. Afterwards, leftovers of this host's state whose droplet is
+  # gone (deleted by hand or by another host's watchdog) are destroyed too.
+  local own; own="$(tf output -no-color -raw droplet_id 2>/dev/null | grep -E '^[0-9]+$' || true)"
   curl -s -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" \
        "https://api.digitalocean.com/v2/droplets?tag_name=network-sims&per_page=200" |
   python3 -c '
@@ -179,11 +188,20 @@ for d in json.load(sys.stdin).get("droplets", []):
         print(d["id"], d["name"], f"{age:.1f}h>{ttl}h")
 ' | while read -r id name why; do
     echo "watchdog: deleting droplet $id ($name, $why)"
-    if [[ "$id" == "$(tf output -no-color -raw droplet_id 2>/dev/null)" ]]; then
+    if [[ -n "$own" && "$id" == "$own" ]]; then
       timeout 1800 "$0" backup < /dev/null || echo "watchdog: backup of $id failed"
+      destroy_stack || { echo "watchdog: destroy failed, deleting the droplet only"
+        curl -s -X DELETE -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" "https://api.digitalocean.com/v2/droplets/$id"; }
+    else
+      curl -s -X DELETE -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" "https://api.digitalocean.com/v2/droplets/$id" < /dev/null
     fi
-    curl -s -X DELETE -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" "https://api.digitalocean.com/v2/droplets/$id"
   done
+  own="$(tf output -no-color -raw droplet_id 2>/dev/null | grep -E '^[0-9]+$' || true)"
+  if [[ -n "$own" ]] && [[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" \
+        "https://api.digitalocean.com/v2/droplets/$own")" == 404 ]]; then
+    echo "watchdog: droplet $own in state is gone; destroying its firewall and key"
+    destroy_stack
+  fi
 }
 
 case "${1:-}" in
