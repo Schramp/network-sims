@@ -18,19 +18,23 @@ def offset(lat, lon, d, brg):
             lon + d * math.sin(math.radians(brg)) / (111195.0 * math.cos(math.radians(lat))))
 
 
-def test_match(tmp_path):
+def run_match(tmp_path, op0_dlat=0.006, extra=(), dss_mhz=None):
+    """Synthetic register + survey; operator 0's installation sits op0_dlat degrees north of operator 1's.
+    dss_mhz: carrier registered as 5G NR only (shared LTE/NR carrier)."""
     rng = random.Random(1)
+    tmp_path.mkdir(parents=True, exist_ok=True)
     inst, groups, sites = [], [], []
     for k in range(12):
         lat, lon = 52.0 + 0.03 * (k // 4), 4.3 + 0.05 * (k % 4)
-        for op, (dlat, dlon) in ((1, (0.0, 0.0)), (0, (0.006, 0.0))):  # operator 0 sits 670 m north
+        for op, (dlat, dlon) in ((1, (0.0, 0.0)), (0, (op0_dlat, 0.0))):  # default: operator 0 sits 670 m north
             iid = f"i{k}-{op}"
             ants = []
             for azi in (0, 120, 240):  # one antenna per sector carrying both carriers (one row per carrier)
                 aid = f"a{k}-{op}-{azi}"
                 ants.append(aid)
                 for f in OPS[op]:
-                    groups.append({"AI_ID": aid, "ID": f"{aid}-{f}", "SAT_CODE": "LTE", "FREQUENTIE": f"{f} MHz",
+                    groups.append({"AI_ID": aid, "ID": f"{aid}-{f}", "SAT_CODE": "5G NR" if f == dss_mhz else "LTE",
+                                   "FREQUENTIE": f"{f} MHz",
                                    "HOOGTE": "30", "HOOFDSTRAALRICHTING": str(azi), "ZENDVERMOGEN": "30",
                                    "DIR_NONDIR": "D"})
             inst.append({"ID": iid, "X": str(lon + dlon), "Y": str(lat + dlat), "VIERG": "1", "VIJFG": "0",
@@ -76,15 +80,37 @@ def test_match(tmp_path):
     subprocess.run([sys.executable, str(TOOL), "--survey-db", str(db), "--register", str(tmp_path / "inst.ndjson"),
                     "--groups", str(tmp_path / "groups.ndjson"), "--mapping", str(tmp_path / "mapping.yaml"),
                     "--profile", str(tmp_path / "profile.yaml"), "--out", str(tmp_path / "out"),
-                    "--synthetic", str(tmp_path / "syn.json"), "--threads", "1", "--memory", "512MB"],
+                    "--synthetic", str(tmp_path / "syn.json"), "--threads", "1", "--memory", "512MB", *extra],
                    check=True, capture_output=True)
     m = duckdb.connect()
     res = m.execute(f"SELECT enb, cell_id, inst, status, azimuth, synthetic_cell FROM '{tmp_path / 'out' / 'cell_match.parquet'}' "
                     "ORDER BY enb, cell_id").fetchall()
+    return res, json.loads((tmp_path / "out" / "summary.json").read_text())
+
+
+def test_match(tmp_path):
+    res, summary = run_match(tmp_path)
     assert len(res) == 36
     assert all(r[3] == "matched" for r in res), [r for r in res if r[3] != "matched"]
     assert all(r[2] == f"i{r[0] - 1000}-1" for r in res)          # operator 1's installation, also on the shared mast
     assert [r[4] for r in res[:3]] == [0.0, 120.0, 240.0]
     assert [r[5] for r in res[:3]] == [None, "02-777", None]
-    summary = json.loads((tmp_path / "out" / "summary.json").read_text())
     assert summary["plmn_operator"][0]["op"] == 1 and summary["plmn_operator"][0]["source"] == "inferred"
+
+
+def test_colocated_operators(tmp_path):
+    """Both operators' installations at the same position with the same bands: only the carrier separates them."""
+    res, summary = run_match(tmp_path / "carrier", op0_dlat=0.0)
+    assert len(res) == 36
+    assert all(r[2] == f"i{r[0] - 1000}-1" for r in res), [r for r in res if r[2] != f"i{r[0] - 1000}-1"]
+    assert all(r[3] == "matched" for r in res)
+    assert summary["plmn_operator"][0]["op"] == 1
+    res_b, _ = run_match(tmp_path / "band", op0_dlat=0.0, extra=("--match-on", "band"))
+    assert not all(r[3] == "matched" for r in res_b)  # same cost for both installations: ambiguous
+
+
+def test_dss_carrier(tmp_path):
+    """The measured LTE carrier is registered as 5G NR only (shared carrier): it still identifies the installation."""
+    res, _ = run_match(tmp_path, op0_dlat=0.0, dss_mhz=1865.0)
+    assert len(res) == 36
+    assert all(r[2] == f"i{r[0] - 1000}-1" and r[3] == "matched" for r in res), [r for r in res if r[3] != "matched"]

@@ -87,18 +87,23 @@ Measurements carry real cell identities (MCC, MNC, ECI, EARFCN, PCI, TA); simula
 areas use synthetic cells built from the public register (position, height, azimuth, carrier, ERP
 per antenna). To compare them, each measured cell is linked to a register antenna; the synthetic
 cell on that antenna is then "the same cell". The same step links an operator's cell list to the
-register in casework, so it is built generically (`tools/cell_match`, planned).
+register in casework, so it is built generically (`tools/cell_match`).
 
-1. **Operator and carrier**: EARFCN → downlink frequency; it must be one of the operator
-   cluster's carriers (clusters from register carrier co-occurrence).
+1. **Operator and carrier**: EARFCN → downlink frequency → carrier key (operator cluster, band),
+   the operator being the cluster whose register carrier lies within a few MHz (clusters from
+   register carrier co-occurrence). The register often lists one representative frequency per
+   operator and band, so the key is (operator, band), not the exact frequency; two operators on
+   one mast with the same bands still differ. Carriers shared by LTE and NR (DSS) are often
+   registered as NR only: NR rows count as carriers of the installation.
 2. **Site**: cells with the same eNB id (ECI >> 8) share a site. Candidates: the operator's
    register installations within a few km of the measurements. Score each candidate with all
-   measurements of the eNB: TA distance (≈ 78 m steps, serving records), RSRP decay with
-   distance, measurement bearings inside the sectors' coverage. Keep the best candidate and the
-   margin to the runner-up as confidence.
+   measurements of the eNB: TA distance (≈ 78 m steps, serving records) or the distance of the
+   strongest records, plus a penalty for the share of the eNB's carrier keys the installation
+   lacks. Keep the best candidate and the margin to the runner-up as confidence. The operator per
+   PLMN, inferred from clear matches, then restricts candidates (a tie infers nothing).
 3. **Sector**: per cell (ECI & 0xFF), the bearing distribution of its measurements from the
    site, matched to the register azimuths of that carrier at that installation (circular
-   nearest, assignment if needed). PCI structure (PCI div 3 per site, PCI mod 3 per sector) as a
+   nearest, one cell per azimuth per carrier; the band's azimuths when the carrier has none). PCI structure (PCI div 3 per site, PCI mod 3 per sector) as a
    check.
 4. **Output**: measured ECI → register antenna → synthetic cell, with confidence and status
    (`matched`, `ambiguous`, `not in register`). Real cell identities: the table is internal data,
